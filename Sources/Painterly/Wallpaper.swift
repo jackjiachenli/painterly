@@ -61,7 +61,7 @@ final class Wallpaper {
         // Something else using the GPU can make a good scene slow, or even fail, so try a few times.
         for _ in 1...3 {
             guard let commands = queue.makeCommandBuffer() else { continue }
-            renderer.draw(layout, seconds: 0, to: target, using: commands)
+            renderer.draw(layout, seconds: 0, hour: TimeOfDay.noon, to: target, using: commands)
             commands.commit()
             commands.waitUntilCompleted()
             if commands.error == nil, commands.gpuEndTime - commands.gpuStartTime < slowestFrame { return }

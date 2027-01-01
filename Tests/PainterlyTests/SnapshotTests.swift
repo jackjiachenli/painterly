@@ -80,9 +80,9 @@ private func drawnCell(_ stroke: String) throws -> [String] {
     #expect(try gap(1.0) / gap(0.25) > 5)
 }
 
-private func isTrue(_ condition: String, at seconds: Double) throws -> Bool {
+private func isTrue(_ condition: String, at seconds: Double, hour: Double = 12) throws -> Bool {
     let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(\(condition))}; }")
-    return try pixel(Snapshot(scene: scene, size: .square(points: 120), seconds: seconds).render(), 52, 52)[0] == 255
+    return try pixel(Snapshot(scene: scene, size: .square(points: 120), seconds: seconds, hour: hour).render(), 52, 52)[0] == 255
 }
 
 @Test func loopsGoRoundInTheTimeAsked() throws {
@@ -97,6 +97,10 @@ private func isTrue(_ condition: String, at seconds: Double) throws -> Bool {
     for seconds in stride(from: lateOnDay30, to: lateOnDay30 + 500, by: 50) {
         #expect(try isTrue("abs(in.loop(1.0) - 0.2) < 0.0001", at: seconds + 0.2))
     }
+}
+
+@Test func scenesAreToldTheHour() throws {
+    #expect(try isTrue("in.hour == 17.5", at: 0, hour: 17.5))
 }
 
 @Test func bundledScenesDoNotJumpWhenTheClockGoesRound() throws {
@@ -136,12 +140,13 @@ private func isTrue(_ condition: String, at seconds: Double) throws -> Bool {
 }
 
 @Test func commandReadsItsOptions() throws {
-    let arguments = ["--scene", "dusk", "--size", "fill", "--screen", "1470x956", "--seconds", "2.5"]
+    let arguments = ["--scene", "dusk", "--size", "fill", "--screen", "1470x956", "--seconds", "2.5", "--hour", "17.5"]
     let command = try SnapshotCommand(arguments: arguments)
     #expect(command.snapshot.scene.name == "Dusk")
     #expect(command.snapshot.size == .fillScreen)
     #expect(command.snapshot.screen == SIMD2(1470, 956))
     #expect(command.snapshot.seconds == 2.5)
+    #expect(command.snapshot.hour == 17.5)
     #expect(command.output.path.hasSuffix("snapshots/Dusk.png"))
 }
 
@@ -159,6 +164,7 @@ private func isTrue(_ condition: String, at seconds: Double) throws -> Bool {
     (["--size", "nan"], "needs a number"),
     (["--size", "5"], "needs a number"),
     (["--screen", "1470"], "1470x956"),
+    (["--hour", "25"], "needs a number"),
     (["--screen", "x"], "needs a number"),
     (["--scene", "Nowhere"], "no scene called Nowhere"),
     (["--colour", "red"], "Unknown option --colour"),

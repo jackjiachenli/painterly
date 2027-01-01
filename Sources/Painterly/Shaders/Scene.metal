@@ -49,6 +49,7 @@ struct SceneInput {
     float2 cellsBeforeArtwork;
     float cellsAlongShortSide;
     uint clock;  // goes round once every 24 hours, using the whole range of a uint
+    float hour;  // the real time of day, from 0 to 24
     Pond pond;
 
     // Goes from 0 to 1 every so many seconds, or from 1 to 0 if seconds is negative.

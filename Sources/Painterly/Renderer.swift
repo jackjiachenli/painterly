@@ -24,14 +24,15 @@ final class Renderer {
         pond?.advance(to: seconds, catchingUp: limit)
     }
 
-    func draw(_ layout: Layout, seconds: Double, to target: MTLTexture, using commands: MTLCommandBuffer) {
+    func draw(_ layout: Layout, seconds: Double, hour: Double, to target: MTLTexture, using commands: MTLCommandBuffer) {
         let cells = cellTextures(size: layout.grid)
 
         var input = SceneInput(
             extent: layout.extent,
             cellsBeforeArtwork: SIMD2<Float>(layout.cellsBeforeArtwork),
             cellsAlongShortSide: Float(layout.cellsAlongShortSide),
-            clock: clock(at: seconds))
+            clock: clock(at: seconds),
+            hour: Float(hour))
         // Long enough for the slowest frame rate, and too short to see the fish jump.
         movePond(in: layout.extent, to: seconds, catchingUp: 0.25)
         let pondBuffers = pond.map { input.pond.fill(from: $0, device: device) } ?? []
@@ -94,6 +95,7 @@ private struct SceneInput {
     var cellsBeforeArtwork: SIMD2<Float>
     var cellsAlongShortSide: Float
     var clock: UInt32
+    var hour: Float
     var pond = PondInput()
 }
 

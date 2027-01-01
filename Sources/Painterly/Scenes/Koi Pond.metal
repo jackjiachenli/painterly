@@ -3,6 +3,7 @@ constant bool willow [[function_constant(1)]];
 constant bool rosettes [[function_constant(2)]];
 constant bool duckweed [[function_constant(3)]];
 constant bool waterWeed [[function_constant(4)]];
+constant bool timeOfDay [[function_constant(5)]];
 
 static uint2 scramble(uint2 v) {
     v = v * 1664525u + 1013904223u;
@@ -444,7 +445,20 @@ static Stroke paintWillow(Stroke stroke, float2 p, float sunlight, constant Scen
     return paintOver(stroke, canopy, smoothstep(edge + 0.009, edge - 0.009, p.y));
 }
 
+struct Daylight {
+    float gold;  // 1 when the evening sun is at its most golden
+    float night;
+};
+
+static Daylight daylight(float hour) {
+    if (!timeOfDay) return Daylight{0.0, 0.0};
+    float sunrise = smoothstep(5.0, 6.5, hour) * smoothstep(10.0, 6.5, hour);
+    float sunset = smoothstep(15.0, 17.5, hour) * smoothstep(19.5, 17.5, hour);
+    return Daylight{max(0.55 * sunrise, sunset), smoothstep(6.8, 5.0, hour) + smoothstep(17.5, 19.5, hour)};
+}
+
 Stroke scene(float2 p, constant SceneInput &in) {
+    Daylight light = daylight(in.hour);
     float fromBank = min(min(p.x, in.extent.x - p.x), min(p.y, in.extent.y - p.y));
     // The light is placed by how far across the pond it is, so that it suits any shape.
     float2 across = p / in.extent;
@@ -478,8 +492,12 @@ Stroke scene(float2 p, constant SceneInput &in) {
 
     float3 colour = mix(float3(0.047, 0.192, 0.226), float3(0.102, 0.322, 0.344), saturate(shallows));
     colour += sheen * float3(0.06, 0.285, 0.235);
-    colour = mix(colour, float3(0.11, 0.85, 0.79), 0.53 * flare);
-    colour += float3(0.96, 0.93, 0.88) * glint * (0.63 + 0.85 * sunlight);
+    colour = mix(colour, colour * float3(1.3, 0.85, 0.85) + float3(0.03, 0.004, 0.006), light.gold);
+    colour = mix(colour, colour * float3(0.9, 0.9, 1.1) + float3(0.01, 0.012, 0.05), light.night);
+    float3 skyColour = mix(float3(0.11, 0.85, 0.79), float3(1.0, 0.55, 0.2), 0.85 * light.gold);
+    float3 sunColour = mix(float3(0.96, 0.93, 0.88), float3(1.0, 0.72, 0.36), light.gold);
+    colour = mix(colour, skyColour, 0.53 * flare);
+    colour += sunColour * glint * (0.63 + 0.85 * sunlight);
 
     // The side of each ripple that faces the sun catches some light, so the rings show in dark water.
     float rim = max(0.0, -dot(ripple, towardsLight));
@@ -501,7 +519,7 @@ Stroke scene(float2 p, constant SceneInput &in) {
     }
 
     float sparkle = saturate((0.61 * glint + 0.5 * flecks) * (0.62 + 1.21 * sunlight));
-    stroke.colour = mix(stroke.colour, float3(1.0), 0.91 * sparkle);
+    stroke.colour = mix(stroke.colour, mix(float3(1.0), float3(1.0, 0.85, 0.55), light.gold), 0.91 * sparkle);
 
     if (duckweed) stroke = paintDuckweed(stroke, p - 0.014 * flow - 0.004 * ripple, in);
     if (rosettes) {
@@ -511,5 +529,8 @@ Stroke scene(float2 p, constant SceneInput &in) {
         for (int i = 0; i < int(sizeof(pads) / sizeof(LilyPad)); i++) stroke = paintLilyPad(stroke, p, i, ripple, sunlight, in);
     }
     if (willow) stroke = paintWillow(stroke, p, sunlight, in);
+
+    stroke.colour *= mix(float3(1.0), float3(1.14, 0.93, 0.72), light.gold);
+    stroke.colour *= mix(float3(1.0), float3(0.45, 0.57, 0.85), light.night);
     return stroke;
 }

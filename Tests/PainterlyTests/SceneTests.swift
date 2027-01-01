@@ -89,7 +89,7 @@ private let striped = """
     let device = try Renderer.defaultDevice()
     for scene in try Scene.bundled() {
         func picture(without turnedOff: Set<String>) throws -> Data {
-            try Snapshot(scene: scene, turnedOff: turnedOff, size: .square(points: 240), seconds: 5)
+            try Snapshot(scene: scene, turnedOff: turnedOff, size: .square(points: 240), seconds: 5, hour: 18)
                 .render().dataProvider!.data! as Data
         }
         let everything = try picture(without: [])
