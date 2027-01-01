@@ -1,8 +1,10 @@
+import Metal
 import Testing
-@testable import Painterly
 
-@Test func example() async throws {
-    // Write your test here and use APIs like `#expect(...)` to check expected conditions.
-    // Swift Testing Documentation
-    // https://developer.apple.com/documentation/testing
+// Scenes are compiled while the app runs, so people can add one without rebuilding.
+@Test func metalCompilesShadersAtRuntime() throws {
+    let device = try #require(MTLCreateSystemDefaultDevice())
+    let source = "kernel void probe(device float *out [[buffer(0)]]) { out[0] = 1.0; }"
+    let library = try device.makeLibrary(source: source, options: nil)
+    #expect(library.functionNames == ["probe"])
 }
