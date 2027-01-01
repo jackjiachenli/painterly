@@ -51,7 +51,7 @@ struct SnapshotCommand {
             }
         }
 
-        let scene = sceneName.hasSuffix(".metal") ? Scene(url: URL(filePath: sceneName)) : try Scene.named(sceneName)
+        let scene = try Scene.find(sceneName)
         snapshot = Snapshot(scene: scene, size: size, screen: screen, seconds: seconds)
         self.output = URL(filePath: output ?? "snapshots/\(scene.name).png")
     }

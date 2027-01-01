@@ -10,7 +10,7 @@ final class Wallpaper {
     }
 
     private let device: MTLDevice
-    private let scene: Scene
+    private var compiledScene: CompiledScene
     private var playback = Playback(startingAt: CACurrentMediaTime())
     private var screenShapes: [ScreenShape] = []
     private var windows: [WallpaperWindow] = []
@@ -18,7 +18,45 @@ final class Wallpaper {
 
     init(scene: Scene) throws {
         device = try Renderer.defaultDevice()
-        self.scene = scene
+        compiledScene = try CompiledScene(scene, device: device, canvasFormat: WallpaperView.pixelFormat)
+    }
+
+    var scene: Scene { compiledScene.scene }
+
+    func show(_ scene: Scene) throws {
+        let compiled = try CompiledScene(scene, device: device, canvasFormat: WallpaperView.pixelFormat)
+        try rehearse(compiled)
+        compiledScene = compiled
+        for window in windows {
+            window.artwork.scene = compiledScene
+        }
+    }
+
+    /// Draws one frame out of sight, filling the biggest screen. macOS stops a shader that runs for
+    /// too long, which would leave the wallpaper blank, so it's better to find out beforehand.
+    private func rehearse(_ compiled: CompiledScene) throws {
+        let sizes = NSScreen.screens.map { ($0.frame.size, $0.backingScaleFactor) }
+        guard let (size, scale) = sizes.max(by: { $0.0.width * $0.0.height < $1.0.width * $1.0.height }) else { return }
+        let canvas = SIMD2(Int(size.width * scale), Int(size.height * scale))
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: WallpaperView.pixelFormat, width: canvas.x, height: canvas.y, mipmapped: false)
+        descriptor.usage = .renderTarget
+        descriptor.storageMode = .private
+        guard let target = device.makeTexture(descriptor: descriptor), let queue = device.makeCommandQueue()
+        else { throw Failure("Not enough graphics memory to try out the scene.") }
+
+        let layout = Layout(canvasPixels: canvas, size: .fillScreen, pixelsPerPoint: scale)
+        let renderer = Renderer(device: device, scene: compiled)
+        let slowestFrame = 1 / Double(FrameRate.low.rawValue)
+        // Something else using the GPU can make a good scene slow, or even fail, so try a few times.
+        for _ in 1...3 {
+            guard let commands = queue.makeCommandBuffer() else { continue }
+            renderer.draw(layout, seconds: 0, to: target, using: commands)
+            commands.commit()
+            commands.waitUntilCompleted()
+            if commands.error == nil, commands.gpuEndTime - commands.gpuStartTime < slowestFrame { return }
+        }
+        throw Failure("\(compiled.scene.url.lastPathComponent) takes too long to draw. Look for loops that run too many times.")
     }
 
     var isPaused: Bool {
@@ -51,7 +89,7 @@ final class Wallpaper {
         }
         windows = try NSScreen.screens.map { screen in
             let artwork = try WallpaperView(
-                screen: screen, device: device, scene: scene, size: size,
+                screen: screen, device: device, scene: compiledScene, size: size,
                 sceneTime: { [unowned self] in playback.seconds(at: $0) })
             return WallpaperWindow(screen: screen, artwork: artwork)
         }

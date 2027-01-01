@@ -6,6 +6,11 @@ enum Settings {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "frameRate") }
     }
 
+    static var scene: String {
+        get { UserDefaults.standard.string(forKey: "scene") ?? "Dusk" }
+        set { UserDefaults.standard.set(newValue, forKey: "scene") }
+    }
+
     static var size: ArtworkSize {
         get {
             switch UserDefaults.standard.object(forKey: "size") {

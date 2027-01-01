@@ -20,6 +20,8 @@ open build/Painterly.app
 
 It covers your desktop picture until you quit, and doesn't change your wallpaper setting. Pause or quit it from the paintbrush in the menu bar. It stops drawing by itself while other windows cover the artwork, and while the screen is asleep or locked. Choose how big the artwork is under Size, or drag the slider there for anything in between. Choose 60, 30 or 15 frames a second under Frame Rate. Low Power Mode always uses 15. While developing, `swift run Painterly` starts it without packaging, and Control-C stops it.
 
+To add scenes of your own, choose Scene > Open Scenes Folder and put `.metal` files there. They show up in the Scene menu. After editing one, choose it again to see the changes. If there's a mistake in it, Painterly tells you which line and keeps showing what it had. [Dusk.metal](Sources/Painterly/Scenes/Dusk.metal) is an example, and [Scene.metal](Sources/Painterly/Shaders/Scene.metal) shows what a scene can use.
+
 You can also save a single frame as a PNG:
 
 ```sh

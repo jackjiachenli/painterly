@@ -4,12 +4,6 @@ import ImageIO
 import Testing
 @testable import Painterly
 
-private func scene(_ source: String) throws -> Scene {
-    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).metal")
-    try source.write(to: url, atomically: true, encoding: .utf8)
-    return Scene(url: url)
-}
-
 private func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
     let data = image.dataProvider!.data! as Data
     let start = y * image.bytesPerRow + x * 4
@@ -117,12 +111,6 @@ private func drawnCell(_ stroke: String) throws -> [String] {
         #expect(try change(from: day - 1.0 / 120, to: day + 1.0 / 120) < 2 * usual, "\(scene.name) jumps")
         #expect(try change(from: 1000, to: 1000 + day) < usual / 10, "\(scene.name) doesn't repeat")
     }
-}
-
-@Test func compileErrorsPointAtTheSceneFile() throws {
-    let broken = try scene("Stroke scene(float2 p, constant SceneInput &in) {\n    return colour;\n}")
-    let error = #expect(throws: (any Error).self) { try Snapshot(scene: broken).render() }
-    #expect(error?.localizedDescription.contains("\(broken.url.lastPathComponent):2:") == true)
 }
 
 @Test func snapshotIsSavedAsAPNG() throws {

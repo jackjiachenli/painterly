@@ -1,17 +1,36 @@
 import Foundation
 
-struct Scene {
+struct Scene: Equatable {
     let url: URL
 
     var name: String { url.deletingPathExtension().lastPathComponent }
 
+    static let userFolder = URL.applicationSupportDirectory.appending(path: "Painterly/Scenes")
+
     static func bundled() throws -> [Scene] {
-        let folder = Bundle.resources.resourceURL!.appending(path: "Scenes")
-        return try FileManager.default
-            .contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "metal" }
+        try scenes(in: Bundle.resources.resourceURL!.appending(path: "Scenes"))
+    }
+
+    static func scenes(in folder: URL) throws -> [Scene] {
+        try FileManager.default
+            .contentsOfDirectory(at: folder.resolvingSymlinksInPath(), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+            .filter { isSceneFile($0) && isFile($0) }
             .map(Scene.init)
-            .sorted { $0.name < $1.name }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    static func find(_ nameOrPath: String) throws -> Scene {
+        let url = URL(filePath: nameOrPath)
+        return isSceneFile(url) ? Scene(url: url) : try named(nameOrPath)
+    }
+
+    private static func isFile(_ url: URL) -> Bool {
+        let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey])
+        return values?.isRegularFile == true
+    }
+
+    private static func isSceneFile(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "metal"
     }
 
     static func named(_ name: String) throws -> Scene {

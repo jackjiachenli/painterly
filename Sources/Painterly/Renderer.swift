@@ -1,12 +1,8 @@
-import Foundation
 import Metal
 
 final class Renderer {
-    private static let cellFormat = MTLPixelFormat.rgba8Unorm
-
     private let device: MTLDevice
-    private let scenePipeline: MTLRenderPipelineState
-    private let canvasPipeline: MTLRenderPipelineState
+    private let scene: CompiledScene
     private var cells: (colours: MTLTexture, shapes: MTLTexture)?
 
     static func defaultDevice() throws -> MTLDevice {
@@ -16,19 +12,9 @@ final class Renderer {
         return device
     }
 
-    init(device: MTLDevice, scene: Scene, canvasFormat: MTLPixelFormat) throws {
+    init(device: MTLDevice, scene: CompiledScene) {
         self.device = device
-
-        let shaders = Bundle.resources.resourceURL!.appending(path: "Shaders")
-        let prelude = try String(contentsOf: shaders.appending(path: "Scene.metal"), encoding: .utf8)
-        let source = try String(contentsOf: scene.url, encoding: .utf8)
-        let sceneLibrary = try device.makeLibrary(
-            source: "\(prelude)\n#line 1 \"\(scene.url.lastPathComponent)\"\n\(source)", options: nil)
-        let canvasLibrary = try device.makeLibrary(
-            source: String(contentsOf: shaders.appending(path: "Canvas.metal"), encoding: .utf8), options: nil)
-
-        scenePipeline = try Self.pipeline(device, sceneLibrary, "sceneFragment", [Self.cellFormat, Self.cellFormat])
-        canvasPipeline = try Self.pipeline(device, canvasLibrary, "canvasFragment", [canvasFormat])
+        self.scene = scene
     }
 
     func draw(_ layout: Layout, seconds: Double, to target: MTLTexture, using commands: MTLCommandBuffer) {
@@ -40,7 +26,7 @@ final class Renderer {
             cellsAlongShortSide: Float(layout.cellsAlongShortSide),
             clock: clock(at: seconds))
         pass(to: [cells.colours, cells.shapes], using: commands) { encoder in
-            encoder.setRenderPipelineState(scenePipeline)
+            encoder.setRenderPipelineState(scene.scenePipeline)
             encoder.setFragmentBytes(&input, length: MemoryLayout<SceneInput>.stride, index: 0)
         }
 
@@ -49,7 +35,7 @@ final class Renderer {
             cellsBeforeArtwork: SIMD2<Float>(layout.cellsBeforeArtwork),
             pixelsPerCell: Float(layout.pixelsPerCell))
         pass(to: [target], using: commands) { encoder in
-            encoder.setRenderPipelineState(canvasPipeline)
+            encoder.setRenderPipelineState(scene.canvasPipeline)
             encoder.setFragmentBytes(&canvas, length: MemoryLayout<CanvasInput>.stride, index: 0)
             encoder.setFragmentTexture(cells.colours, index: 0)
             encoder.setFragmentTexture(cells.shapes, index: 1)
@@ -59,7 +45,7 @@ final class Renderer {
     private func cellTextures(size: SIMD2<Int>) -> (colours: MTLTexture, shapes: MTLTexture) {
         if let cells, cells.colours.width == size.x, cells.colours.height == size.y { return cells }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: Self.cellFormat, width: size.x, height: size.y, mipmapped: false)
+            pixelFormat: CompiledScene.cellFormat, width: size.x, height: size.y, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .private
         let textures = (
@@ -81,18 +67,6 @@ final class Renderer {
         configure(encoder)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
-    }
-
-    private static func pipeline(
-        _ device: MTLDevice, _ library: MTLLibrary, _ fragment: String, _ formats: [MTLPixelFormat]
-    ) throws -> MTLRenderPipelineState {
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.vertexFunction = library.makeFunction(name: "fullScreenTriangle")
-        descriptor.fragmentFunction = library.makeFunction(name: fragment)
-        for (index, format) in formats.enumerated() {
-            descriptor.colorAttachments[index].pixelFormat = format
-        }
-        return try device.makeRenderPipelineState(descriptor: descriptor)
     }
 }
 

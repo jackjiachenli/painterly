@@ -23,6 +23,7 @@ struct Snapshot {
         let layout = Layout(canvasPixels: canvas, size: size, pixelsPerPoint: Self.pixelsPerPoint)
 
         let format = MTLPixelFormat.rgba8Unorm
+        let compiled = try CompiledScene(scene, device: device, canvasFormat: format)
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: format, width: canvas.x, height: canvas.y, mipmapped: false)
         descriptor.usage = .renderTarget
@@ -33,7 +34,7 @@ struct Snapshot {
             let commands = device.makeCommandQueue()?.makeCommandBuffer()
         else { throw Failure("Not enough graphics memory for the image.") }
 
-        let renderer = try Renderer(device: device, scene: scene, canvasFormat: format)
+        let renderer = Renderer(device: device, scene: compiled)
         renderer.draw(layout, seconds: seconds, to: target, using: commands)
         let blit = commands.makeBlitCommandEncoder()!
         blit.copy(

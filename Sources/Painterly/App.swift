@@ -19,10 +19,14 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         wallpaper.frameRate = Settings.frameRate
         wallpaper.size = Settings.size
-        statusMenu = StatusMenu(wallpaper: wallpaper)
+        let menu = StatusMenu(wallpaper: wallpaper)
+        statusMenu = menu
         wallpaper.followLowPowerMode()
+        // Before covering the screens, so that the default scene doesn't flash up first.
+        let problem = Result { try wallpaper.show(.find(Settings.scene)) }
         coverScreens()
         watchForChanges()
+        if case .failure(let error) = problem { menu.report(error) }
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {

@@ -5,6 +5,7 @@ final class StatusMenu: NSObject {
     private let wallpaper: Wallpaper
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let pauseItem = NSMenuItem(title: "Pause", action: #selector(togglePause), keyEquivalent: "")
+    private let sceneMenu = NSMenu()
     private let sizeMenu = NSMenu()
     private let sizeSlider = NSSlider()
     private let frameRateMenu = NSMenu()
@@ -14,6 +15,7 @@ final class StatusMenu: NSObject {
         super.init()
         statusItem.button?.image = NSImage(systemSymbolName: "paintbrush.pointed", accessibilityDescription: "Painterly")
 
+        sceneMenu.delegate = self
         fillSizeMenu()
         for rate in FrameRate.allCases.reversed() {
             let item = NSMenuItem(title: "\(rate.rawValue) fps", action: #selector(chooseFrameRate), keyEquivalent: "")
@@ -26,12 +28,68 @@ final class StatusMenu: NSObject {
         let menu = NSMenu()
         pauseItem.target = self
         menu.addItem(pauseItem)
+        menu.addItem(withTitle: "Scene", action: nil, keyEquivalent: "").submenu = sceneMenu
         menu.addItem(withTitle: "Size", action: nil, keyEquivalent: "").submenu = sizeMenu
         let frameRateItem = menu.addItem(withTitle: "Frame Rate", action: nil, keyEquivalent: "")
         frameRateItem.submenu = frameRateMenu
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Painterly", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         statusItem.menu = menu
+    }
+
+    private func fillSceneMenu() {
+        sceneMenu.removeAllItems()
+        addScenes((try? Scene.bundled()) ?? [], action: #selector(chooseBundledScene))
+        addScenes((try? Scene.scenes(in: Scene.userFolder)) ?? [], action: #selector(chooseUserScene))
+        let item = sceneMenu.addItem(withTitle: "Open Scenes Folder", action: #selector(openFolder), keyEquivalent: "")
+        item.target = self
+    }
+
+    private func addScenes(_ scenes: [Scene], action: Selector) {
+        guard !scenes.isEmpty else { return }
+        for scene in scenes {
+            let item = sceneMenu.addItem(withTitle: scene.name, action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = scene
+            item.state = scene == wallpaper.scene ? .on : .off
+        }
+        sceneMenu.addItem(.separator())
+    }
+
+    @objc private func chooseBundledScene(_ item: NSMenuItem) {
+        guard let scene = item.representedObject as? Scene else { return }
+        show(scene, rememberedAs: scene.name)
+    }
+
+    @objc private func chooseUserScene(_ item: NSMenuItem) {
+        guard let scene = item.representedObject as? Scene else { return }
+        show(scene, rememberedAs: scene.url.path)
+    }
+
+    private func show(_ scene: Scene, rememberedAs setting: String) {
+        do {
+            try wallpaper.show(scene)
+            Settings.scene = setting
+        } catch {
+            report(error)
+        }
+    }
+
+    func report(_ error: any Error) {
+        let alert = NSAlert()
+        alert.messageText = "Painterly can\u{2019}t show that scene"
+        alert.informativeText = error.localizedDescription
+        NSApp.activate()
+        alert.runModal()
+    }
+
+    @objc private func openFolder() {
+        do {
+            try FileManager.default.createDirectory(at: Scene.userFolder, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(Scene.userFolder)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
     }
 
     private func fillSizeMenu() {
@@ -105,6 +163,14 @@ final class StatusMenu: NSObject {
 
 extension StatusMenu: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === sceneMenu {
+            fillSceneMenu()
+        } else {
+            updateSizeMenu()
+        }
+    }
+
+    private func updateSizeMenu() {
         let shortSides = NSScreen.screens.map { min($0.frame.width, $0.frame.height) }
         sizeSlider.minValue = ArtworkSize.smallestSide
         sizeSlider.maxValue = shortSides.max() ?? ArtworkSize.smallestSide

@@ -27,27 +27,30 @@ final class WallpaperWindow: NSWindow {
 }
 
 final class WallpaperView: NSView {
-    private static let pixelFormat = MTLPixelFormat.bgra8Unorm
+    static let pixelFormat = MTLPixelFormat.bgra8Unorm
 
     private let metalLayer = CAMetalLayer()
+    private let device: MTLDevice
     private let commandQueue: MTLCommandQueue
-    private let renderer: Renderer
+    private var renderer: Renderer
     private var layout: Layout
     private let sceneTime: (CFTimeInterval) -> Double
     private let canvas: SIMD2<Int>
     private var displayLink: CADisplayLink?
 
     init(
-        screen: NSScreen, device: MTLDevice, scene: Scene, size: ArtworkSize,
+        screen: NSScreen, device: MTLDevice, scene: CompiledScene, size: ArtworkSize,
         sceneTime: @escaping (CFTimeInterval) -> Double
     ) throws {
         guard let commandQueue = device.makeCommandQueue() else {
             throw Failure("Can't start drawing with Metal.")
         }
+        self.device = device
         self.commandQueue = commandQueue
+        self.scene = scene
         self.sceneTime = sceneTime
         self.size = size
-        renderer = try Renderer(device: device, scene: scene, canvasFormat: Self.pixelFormat)
+        renderer = Renderer(device: device, scene: scene)
 
         let scale = screen.backingScaleFactor
         canvas = SIMD2(Int(screen.frame.width * scale), Int(screen.frame.height * scale))
@@ -74,11 +77,22 @@ final class WallpaperView: NSView {
             width: CGFloat(layout.artworkPixels.x) / scale, height: CGFloat(layout.artworkPixels.y) / scale)
     }
 
+    var scene: CompiledScene {
+        didSet {
+            renderer = Renderer(device: device, scene: scene)
+            drawIfStopped()
+        }
+    }
+
     var size: ArtworkSize {
         didSet {
             layout = Layout(canvasPixels: canvas, size: size, pixelsPerPoint: metalLayer.contentsScale)
-            if frameRate == nil { draw(at: CACurrentMediaTime()) }
+            drawIfStopped()
         }
+    }
+
+    private func drawIfStopped() {
+        if frameRate == nil { draw(at: CACurrentMediaTime()) }
     }
 
     var frameRate: FrameRate? {
