@@ -204,7 +204,11 @@ extension StatusMenu: NSMenuDelegate {
         } else if menu === sizeMenu {
             updateSizeMenu()
         } else {
-            loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+            // macOS gives Quit an icon, and puts ticks in a column of their own beside it. Using an
+            // image for the tick lines the two up.
+            let isOn = SMAppService.mainApp.status == .enabled
+            let tick = NSImage(systemSymbolName: "checkmark", accessibilityDescription: "On")!
+            loginItem.image = isOn ? tick : NSImage(size: tick.size)
         }
     }
 
