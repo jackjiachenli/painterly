@@ -6,7 +6,7 @@ struct Scene {
     var name: String { url.deletingPathExtension().lastPathComponent }
 
     static func bundled() throws -> [Scene] {
-        let folder = Bundle.module.resourceURL!.appending(path: "Scenes")
+        let folder = Bundle.resources.resourceURL!.appending(path: "Scenes")
         return try FileManager.default
             .contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "metal" }

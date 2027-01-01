@@ -19,7 +19,7 @@ final class Renderer {
     init(device: MTLDevice, scene: Scene, canvasFormat: MTLPixelFormat) throws {
         self.device = device
 
-        let shaders = Bundle.module.resourceURL!.appending(path: "Shaders")
+        let shaders = Bundle.resources.resourceURL!.appending(path: "Shaders")
         let prelude = try String(contentsOf: shaders.appending(path: "Scene.metal"), encoding: .utf8)
         let source = try String(contentsOf: scene.url, encoding: .utf8)
         let sceneLibrary = try device.makeLibrary(

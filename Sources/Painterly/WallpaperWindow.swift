@@ -27,15 +27,18 @@ final class WallpaperView: NSView {
     private let commandQueue: MTLCommandQueue
     private let renderer: Renderer
     private let layout: Layout
-    private let startTime: CFTimeInterval
+    private let sceneTime: (CFTimeInterval) -> Double
     private var displayLink: CADisplayLink?
 
-    init(screen: NSScreen, device: MTLDevice, scene: Scene, size: ArtworkSize, startTime: CFTimeInterval) throws {
+    init(
+        screen: NSScreen, device: MTLDevice, scene: Scene, size: ArtworkSize,
+        sceneTime: @escaping (CFTimeInterval) -> Double
+    ) throws {
         guard let commandQueue = device.makeCommandQueue() else {
             throw Failure("Can't start drawing with Metal.")
         }
         self.commandQueue = commandQueue
-        self.startTime = startTime
+        self.sceneTime = sceneTime
         renderer = try Renderer(device: device, scene: scene, canvasFormat: Self.pixelFormat)
 
         let scale = screen.backingScaleFactor
@@ -55,20 +58,22 @@ final class WallpaperView: NSView {
 
     required init?(coder: NSCoder) { fatalError("WallpaperView is only made in code") }
 
-    func start() {
-        let link = displayLink(target: self, selector: #selector(drawFrame))
-        link.add(to: .main, forMode: .common)
-        displayLink = link
-    }
-
-    func stop() {
-        displayLink?.invalidate()
-        displayLink = nil
+    var isAnimating = false {
+        didSet {
+            guard isAnimating != oldValue else { return }
+            displayLink?.invalidate()
+            displayLink = isAnimating ? displayLink(target: self, selector: #selector(drawFrame)) : nil
+            displayLink?.add(to: .main, forMode: .common)
+        }
     }
 
     @objc private func drawFrame(_ link: CADisplayLink) {
+        draw(at: link.targetTimestamp)
+    }
+
+    func draw(at timestamp: CFTimeInterval) {
         guard let drawable = metalLayer.nextDrawable(), let commands = commandQueue.makeCommandBuffer() else { return }
-        renderer.draw(layout, seconds: link.targetTimestamp - startTime, to: drawable.texture, using: commands)
+        renderer.draw(layout, seconds: sceneTime(timestamp), to: drawable.texture, using: commands)
         commands.present(drawable)
         commands.commit()
     }
