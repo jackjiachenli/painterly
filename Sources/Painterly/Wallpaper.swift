@@ -26,13 +26,18 @@ final class Wallpaper {
         set { update { $0.isPaused = newValue } }
     }
 
+    var frameRate: FrameRate {
+        get { playback.frameRate }
+        set { update { $0.frameRate = newValue } }
+    }
+
     func coverScreens() throws {
         // macOS also reports changes that don't matter here, such as the Dock moving.
         let shapes = NSScreen.screens.map { ScreenShape(frame: $0.frame, scale: $0.backingScaleFactor) }
         guard shapes != screenShapes else { return }
 
         for window in windows {
-            window.artwork.isAnimating = false
+            window.artwork.frameRate = nil
             window.close()
         }
         windows = try NSScreen.screens.map { screen in
@@ -50,6 +55,10 @@ final class Wallpaper {
         checkCoverage()
     }
 
+    func followLowPowerMode() {
+        update { $0.isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled }
+    }
+
     func checkCoverage() {
         guard playback.canPlay else { return }
         let otherWindows = Coverage.ordinaryWindows()
@@ -62,7 +71,7 @@ final class Wallpaper {
     func update(_ change: (inout Playback) -> Void) {
         playback.update(at: CACurrentMediaTime(), change)
         for (index, window) in windows.enumerated() {
-            window.artwork.isAnimating = playback.isPlaying(onScreen: index)
+            window.artwork.frameRate = playback.frameRate(onScreen: index)
         }
         watchCoverage(playback.canPlay)
     }

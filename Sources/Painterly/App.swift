@@ -17,7 +17,9 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        wallpaper.frameRate = Settings.frameRate
         statusMenu = StatusMenu(wallpaper: wallpaper)
+        wallpaper.followLowPowerMode()
         coverScreens()
         watchForChanges()
     }
@@ -35,6 +37,8 @@ final class App: NSObject, NSApplicationDelegate {
         let system = DistributedNotificationCenter.default()
         observe(system, Notification.Name("com.apple.screenIsLocked")) { $0.update { $0.isScreenLocked = true } }
         observe(system, Notification.Name("com.apple.screenIsUnlocked")) { $0.update { $0.isScreenLocked = false } }
+
+        observe(.default, .NSProcessInfoPowerStateDidChange) { $0.followLowPowerMode() }
 
         observe(workspace, NSWorkspace.didActivateApplicationNotification) { $0.checkCoverage() }
         observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { $0.checkCoverage() }

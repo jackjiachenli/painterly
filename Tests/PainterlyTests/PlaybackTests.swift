@@ -38,3 +38,21 @@ func eachReasonToStopFreezesTheDrawingAndTheClock(reason: WritableKeyPath<Playba
     #expect(playback.isPlaying(onScreen: 1))
     #expect(playback.seconds(at: 20) == 20)
 }
+
+@Test func lowPowerModeSlowsEveryFrameRateUntilItEnds() {
+    var playback = playing()
+    for rate in FrameRate.allCases {
+        playback.update(at: 1) { $0.frameRate = rate }
+        #expect(playback.frameRate(onScreen: 0) == rate)
+        playback.update(at: 2) { $0.isLowPowerMode = true }
+        #expect(playback.frameRate(onScreen: 0) == .low)
+        playback.update(at: 3) { $0.isLowPowerMode = false }
+        #expect(playback.frameRate(onScreen: 0) == rate)
+    }
+}
+
+@Test func aStoppedScreenDrawsNoFrames() {
+    var playback = playing()
+    playback.update(at: 1) { $0.isPaused = true }
+    #expect(playback.frameRate(onScreen: 0) == nil)
+}

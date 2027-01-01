@@ -72,12 +72,18 @@ final class WallpaperView: NSView {
             width: CGFloat(layout.artworkPixels.x) / scale, height: CGFloat(layout.artworkPixels.y) / scale)
     }
 
-    var isAnimating = false {
+    var frameRate: FrameRate? {
         didSet {
-            guard isAnimating != oldValue else { return }
+            guard frameRate != oldValue else { return }
             displayLink?.invalidate()
-            displayLink = isAnimating ? displayLink(target: self, selector: #selector(drawFrame)) : nil
-            displayLink?.add(to: .main, forMode: .common)
+            displayLink = nil
+            guard let frameRate else { return }
+
+            let link = displayLink(target: self, selector: #selector(drawFrame))
+            let rate = Float(frameRate.rawValue)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
+            link.add(to: .main, forMode: .common)
+            displayLink = link
         }
     }
 
