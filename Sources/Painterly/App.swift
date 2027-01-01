@@ -19,10 +19,33 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusMenu = StatusMenu(wallpaper: wallpaper)
         coverScreens()
+        watchForChanges()
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         coverScreens()
+    }
+
+    private func watchForChanges() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.update { $0.isScreenAsleep = true } }
+        observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.update { $0.isScreenAsleep = false } }
+
+        // Apple doesn't document these two, but there's no public way to know about the lock screen.
+        let system = DistributedNotificationCenter.default()
+        observe(system, Notification.Name("com.apple.screenIsLocked")) { $0.update { $0.isScreenLocked = true } }
+        observe(system, Notification.Name("com.apple.screenIsUnlocked")) { $0.update { $0.isScreenLocked = false } }
+
+        observe(workspace, NSWorkspace.didActivateApplicationNotification) { $0.checkCoverage() }
+        observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { $0.checkCoverage() }
+    }
+
+    private func observe(
+        _ center: NotificationCenter, _ name: Notification.Name, _ respond: @escaping @MainActor (Wallpaper) -> Void
+    ) {
+        center.addObserver(forName: name, object: nil, queue: .main) { [wallpaper] _ in
+            MainActor.assumeIsolated { respond(wallpaper) }
+        }
     }
 
     private func coverScreens() {

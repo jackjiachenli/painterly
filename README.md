@@ -18,7 +18,7 @@ scripts/package.sh
 open build/Painterly.app
 ```
 
-It covers your desktop picture until you quit, and doesn't change your wallpaper setting. Pause or quit it from the paintbrush in the menu bar. While developing, `swift run Painterly` starts it without packaging, and Control-C stops it.
+It covers your desktop picture until you quit, and doesn't change your wallpaper setting. Pause or quit it from the paintbrush in the menu bar. It stops drawing by itself while other windows cover the artwork, and while the screen is asleep or locked. While developing, `swift run Painterly` starts it without packaging, and Control-C stops it.
 
 You can also save a single frame as a PNG:
 

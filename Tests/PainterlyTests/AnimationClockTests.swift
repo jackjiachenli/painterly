@@ -6,11 +6,9 @@ import Testing
     #expect(clock.seconds(at: 105) == 5)
 
     clock.pause(at: 110)
-    #expect(clock.isPaused)
     #expect(clock.seconds(at: 500) == 10)
 
     clock.resume(at: 1000)
-    #expect(!clock.isPaused)
     #expect(clock.seconds(at: 1003) == 13)
 }
 

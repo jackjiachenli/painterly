@@ -11,9 +11,10 @@ final class Wallpaper {
 
     private let device: MTLDevice
     private let scene: Scene
-    private var clock = AnimationClock(startingAt: CACurrentMediaTime())
+    private var playback = Playback(startingAt: CACurrentMediaTime())
     private var screenShapes: [ScreenShape] = []
     private var windows: [WallpaperWindow] = []
+    private var coverageTimer: Timer?
 
     init(scene: Scene) throws {
         device = try Renderer.defaultDevice()
@@ -21,15 +22,8 @@ final class Wallpaper {
     }
 
     var isPaused: Bool {
-        get { clock.isPaused }
-        set {
-            if newValue {
-                clock.pause(at: CACurrentMediaTime())
-            } else {
-                clock.resume(at: CACurrentMediaTime())
-            }
-            for window in windows { window.artwork.isAnimating = !newValue }
-        }
+        get { playback.isPaused }
+        set { update { $0.isPaused = newValue } }
     }
 
     func coverScreens() throws {
@@ -44,14 +38,48 @@ final class Wallpaper {
         windows = try NSScreen.screens.map { screen in
             let artwork = try WallpaperView(
                 screen: screen, device: device, scene: scene, size: .square(points: 480),
-                sceneTime: { [unowned self] in clock.seconds(at: $0) })
+                sceneTime: { [unowned self] in playback.seconds(at: $0) })
             return WallpaperWindow(screen: screen, artwork: artwork)
         }
         for window in windows {
             window.orderFront(nil)
             window.artwork.draw(at: CACurrentMediaTime())
-            window.artwork.isAnimating = !isPaused
         }
         screenShapes = shapes
+        update { $0.coveredScreens = windows.map { _ in false } }
+        checkCoverage()
+    }
+
+    func checkCoverage() {
+        guard playback.canPlay else { return }
+        let otherWindows = Coverage.ordinaryWindows()
+        let covered = windows.map { Coverage.isCovered($0.artworkFrame, by: otherWindows) }
+        if covered != playback.coveredScreens {
+            update { $0.coveredScreens = covered }
+        }
+    }
+
+    func update(_ change: (inout Playback) -> Void) {
+        playback.update(at: CACurrentMediaTime(), change)
+        for (index, window) in windows.enumerated() {
+            window.artwork.isAnimating = playback.isPlaying(onScreen: index)
+        }
+        watchCoverage(playback.canPlay)
+    }
+
+    /// Apps need Accessibility permission to be told when other apps' windows move, so this
+    /// looks regularly instead of asking for it.
+    private func watchCoverage(_ isWatching: Bool) {
+        guard isWatching != (coverageTimer != nil) else { return }
+        coverageTimer?.invalidate()
+        coverageTimer = nil
+        if isWatching {
+            let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkCoverage() }
+            }
+            timer.tolerance = 0.1
+            RunLoop.main.add(timer, forMode: .common)
+            coverageTimer = timer
+        }
     }
 }

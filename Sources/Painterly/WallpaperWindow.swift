@@ -18,6 +18,12 @@ final class WallpaperWindow: NSWindow {
         backgroundColor = .black
         contentView = artwork
     }
+
+    /// Where the artwork is, measured from the top left of the main screen like `Coverage`.
+    var artworkFrame: CGRect {
+        let mainScreenTop = NSScreen.screens[0].frame.maxY
+        return artwork.artworkBounds.offsetBy(dx: frame.minX, dy: mainScreenTop - frame.maxY)
+    }
 }
 
 final class WallpaperView: NSView {
@@ -57,6 +63,14 @@ final class WallpaperView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("WallpaperView is only made in code") }
+
+    /// In points from the view's top left.
+    var artworkBounds: CGRect {
+        let scale = metalLayer.contentsScale
+        return CGRect(
+            x: CGFloat(layout.artworkOriginPixels.x) / scale, y: CGFloat(layout.artworkOriginPixels.y) / scale,
+            width: CGFloat(layout.artworkPixels.x) / scale, height: CGFloat(layout.artworkPixels.y) / scale)
+    }
 
     var isAnimating = false {
         didSet {

@@ -8,8 +8,6 @@ struct AnimationClock {
         start = timestamp
     }
 
-    var isPaused: Bool { pausedAt != nil }
-
     func seconds(at timestamp: CFTimeInterval) -> Double {
         (pausedAt ?? timestamp) - start
     }
