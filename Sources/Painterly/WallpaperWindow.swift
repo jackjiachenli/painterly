@@ -32,7 +32,7 @@ final class WallpaperView: NSView {
     private let metalLayer = CAMetalLayer()
     private let device: MTLDevice
     private let commandQueue: MTLCommandQueue
-    private var renderer: Renderer
+    private let renderer: Renderer
     private var layout: Layout
     private let sceneTime: (CFTimeInterval) -> Double
     private let canvas: SIMD2<Int>
@@ -79,7 +79,7 @@ final class WallpaperView: NSView {
 
     var scene: CompiledScene {
         didSet {
-            renderer = Renderer(device: device, scene: scene)
+            renderer.scene = scene
             drawIfStopped()
         }
     }

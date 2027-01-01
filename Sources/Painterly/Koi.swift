@@ -56,7 +56,7 @@ struct Koi {
         self.heading = heading
         depth = .random(in: 0.05...0.4, using: &random)
         beat = .random(in: 0...(2 * .pi), using: &random)
-        untilNextFlick = .random(in: 1...6, using: &random)
+        untilNextFlick = .random(in: 0...35, using: &random)
         layOutSpine()
     }
 
@@ -196,7 +196,7 @@ struct Koi {
         guard beat >= 2 * .pi else { return false }
         beat -= 2 * .pi
         guard untilNextFlick <= 0, effort > 0.24, depth < 0.5 else { return false }
-        untilNextFlick = .random(in: 3.1...5.8, using: &random)
+        untilNextFlick = .random(in: 15...35, using: &random)
         return true
     }
 }

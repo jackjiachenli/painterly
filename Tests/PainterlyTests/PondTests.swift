@@ -106,10 +106,14 @@ func koiKeepSwimmingAndTurnAwayFromTheBank(extent: SIMD2<Float>) {
     #expect(smooth.koi[0].spine[0].position != other.koi[0].spine[0].position)
 }
 
-@Test func aLongGapDoesNotTakeLongToCatchUp() {
+@Test func koiCarryOnFromWhereTheyWereAfterALongGap() {
     var pond = Pond(extent: SIMD2(1, 1), seed: 5)
-    let duration = ContinuousClock().measure { pond.advance(to: 1e9) }
-    #expect(duration < .seconds(2))
+    let before = pond.koi
+    pond.advance(to: 1e9, catchingUp: 0.25)
+    for (koi, before) in zip(pond.koi, before) {
+        let moved = distance(koi.spine[0].position, before.spine[0].position)
+        #expect(moved > 0 && moved < 0.06)
+    }
 }
 
 @Test func ripplesSpreadEvenlyAndFade() {

@@ -13,7 +13,8 @@ let usage = """
       --without OPTION  Turn off one of the scene's options, such as sailingBoat
       --size POINTS     Side of the square, or "fill" for the whole screen (default 480)
       --screen WxH      Include the screen around the square, in points
-      --seconds N       How far into the animation (default 0)
+      --seconds N       How far into the animation (default 0). Fish swim for
+                        \(Int(Snapshot.longestSwim)) seconds at most, so later ones show them in the same place
       --output FILE     Where to save the PNG (default snapshots/SCENE.png)
     """
 

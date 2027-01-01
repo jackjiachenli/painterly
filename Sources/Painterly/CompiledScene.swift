@@ -20,6 +20,7 @@ struct CompiledScene {
     private(set) var options: [Option]
     private(set) var scenePipeline: MTLRenderPipelineState
     let canvasPipeline: MTLRenderPipelineState
+    let usesPond: Bool
     private let library: MTLLibrary
 
     init(_ scene: Scene, turnedOff: Set<String>, device: MTLDevice, canvasFormat: MTLPixelFormat) throws {
@@ -33,6 +34,7 @@ struct CompiledScene {
         }
         // Some editors start files with this invisible character, which Metal doesn't understand.
         let source = text.trimmingPrefix("\u{FEFF}")
+        usesPond = source.contains(".pond")
 
         do {
             library = try device.makeLibrary(source: "\(prelude)\n#line 1 \"scene\"\n\(source)", options: nil)

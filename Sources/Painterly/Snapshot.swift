@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 struct Snapshot {
     static let pixelsPerPoint = 2.0
+    static let longestSwim = 60.0
 
     var scene: Scene
     var turnedOff: Set<String> = []
@@ -39,6 +40,7 @@ struct Snapshot {
         else { throw Failure("Not enough graphics memory for the image.") }
 
         let renderer = Renderer(device: device, scene: compiled)
+        renderer.movePond(in: layout.extent, to: seconds, catchingUp: Self.longestSwim)
         renderer.draw(layout, seconds: seconds, to: target, using: commands)
         let blit = commands.makeBlitCommandEncoder()!
         blit.copy(

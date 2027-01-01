@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import simd
 import Testing
 @testable import Painterly
 
@@ -79,11 +80,12 @@ private func drawnCell(_ stroke: String) throws -> [String] {
     #expect(try gap(1.0) / gap(0.25) > 5)
 }
 
+private func isTrue(_ condition: String, at seconds: Double) throws -> Bool {
+    let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(\(condition))}; }")
+    return try pixel(Snapshot(scene: scene, size: .square(points: 120), seconds: seconds).render(), 52, 52)[0] == 255
+}
+
 @Test func loopsGoRoundInTheTimeAsked() throws {
-    func isTrue(_ condition: String, at seconds: Double) throws -> Bool {
-        let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(\(condition))}; }")
-        return try pixel(Snapshot(scene: scene, size: .square(points: 120), seconds: seconds).render(), 52, 52)[0] == 255
-    }
     #expect(try isTrue("abs(in.loop(10.0) - 0.2) < 0.0001", at: 2))
     #expect(try isTrue("abs(in.loop(-10.0) - 0.8) < 0.0001", at: 2))
     #expect(try isTrue("abs(in.loop(10.0) - 0.2) < 0.0001", at: 12))
@@ -164,4 +166,51 @@ private func drawnCell(_ stroke: String) throws -> [String] {
 func commandExplainsBadOptions(arguments: [String], message: String) {
     let error = #expect(throws: Failure.self) { try SnapshotCommand(arguments: arguments) }
     #expect(error?.localizedDescription.contains(message) == true)
+}
+
+@Test(arguments: [3, 20.0]) func scenesAreToldAboutTheFishAndRipples(seconds: Double) throws {
+    var pond = Pond(extent: SIMD2(1, 1), seed: 1)
+    pond.advance(to: seconds)
+    let koi = pond.koi[3], joint = koi.spine[12]
+    let ripples = pond.ripples
+    let peak = try #require(ripples.heights.indices.max { abs(ripples.heights[$0]) < abs(ripples.heights[$1]) })
+    let place = SIMD2(Float(peak % ripples.width), Float(peak / ripples.width))
+    // Two cells from the peak, where the ripples slope.
+    let slope = SIMD2(
+        ripples.heights[peak + 3] - ripples.heights[peak + 1],
+        ripples.heights[peak + 2 + ripples.width] - ripples.heights[peak + 2 - ripples.width])
+
+    for (name, expected) in [
+        ("koiCount", Float(pond.koi.count)),
+        ("koi[3].spine[12].position.x", joint.position.x), ("koi[3].spine[12].position.y", joint.position.y),
+        ("koi[3].spine[12].direction.x", joint.direction.x), ("koi[3].spine[12].direction.y", joint.direction.y),
+        ("koi[3].length", koi.length), ("koi[3].depth", koi.depth),
+        ("koi[3].effort", koi.effort), ("koi[3].beat", koi.beat),
+        ("height(float2(\(place.x), \(place.y)))", ripples.heights[peak]),
+        ("slope(float2(\(place.x + 2), \(place.y)) / in.pond.cellsPerUnit).x", slope.x),
+        ("slope(float2(\(place.x + 2), \(place.y)) / in.pond.cellsPerUnit).y", slope.y),
+    ] {
+        #expect(try isTrue("abs(in.pond.\(name) - (\(expected))) < 0.0001", at: seconds), "\(name)")
+    }
+}
+
+@Test func theFishStayWhereTheyAreWhenAnOptionChanges() throws {
+    let source = """
+        constant bool lilies [[function_constant(0)]];
+        Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(in.pond.koiCount * lilies)}; }
+        """
+    let device = try Renderer.defaultDevice()
+    let compiled = try CompiledScene(scene(source), turnedOff: [], device: device, canvasFormat: .rgba8Unorm)
+    let renderer = Renderer(device: device, scene: compiled)
+    renderer.movePond(in: SIMD2(1, 1), to: 10, catchingUp: 60)
+    let before = try #require(renderer.pond).koi.map { $0.spine[0].position }
+    renderer.scene = try compiled.turning(compiled.options[0], on: false)
+    renderer.movePond(in: SIMD2(1, 1), to: 10.1, catchingUp: 0.25)
+    for (koi, before) in zip(try #require(renderer.pond).koi, before) {
+        #expect(distance(koi.spine[0].position, before) < 0.03)
+    }
+
+    renderer.scene = try CompiledScene(.named("Dusk"), turnedOff: [], device: device, canvasFormat: .rgba8Unorm)
+    renderer.movePond(in: SIMD2(1, 1), to: 11, catchingUp: 60)
+    #expect(renderer.pond == nil)
 }

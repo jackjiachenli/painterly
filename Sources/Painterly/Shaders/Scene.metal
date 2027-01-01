@@ -3,11 +3,53 @@
 #include <metal_stdlib>
 using namespace metal;
 
+constant int jointsPerKoi = 15;
+
+struct Joint {
+    float2 position;
+    float2 direction;  // towards the nose
+};
+
+struct Koi {
+    Joint spine[jointsPerKoi];  // nose first
+    float length;
+    float depth;  // 0 is at the surface, 1 is at the bottom
+    float effort;  // 0 to 1
+    float beat;  // where the tail is in its swing, 0 to 2π
+};
+
+// Fish and ripples, which move by themselves. They only swim in scenes that mention in.pond.
+struct Pond {
+    constant Koi *koi;
+    constant float *heights;
+    int2 size;  // of the grid of heights
+    float cellsPerUnit;
+    int koiCount;
+
+    float height(float2 cell) constant {
+        cell = clamp(cell, 0.0, float2(size - 1));
+        int2 a = int2(cell), b = min(a + 1, size - 1);
+        float2 t = fract(cell);
+        float top = mix(heights[a.y * size.x + a.x], heights[a.y * size.x + b.x], t.x);
+        float bottom = mix(heights[b.y * size.x + a.x], heights[b.y * size.x + b.x], t.x);
+        return mix(top, bottom, t.y);
+    }
+
+    // How steeply the ripples rise to the right and downwards.
+    float2 slope(float2 p) constant {
+        float2 cell = p * cellsPerUnit;
+        return float2(
+            height(cell + float2(1.0, 0.0)) - height(cell - float2(1.0, 0.0)),
+            height(cell + float2(0.0, 1.0)) - height(cell - float2(0.0, 1.0)));
+    }
+};
+
 struct SceneInput {
     float2 extent;  // size of the artwork: (1, 1) for a square, wider for a wide screen
     float2 cellsBeforeArtwork;
     float cellsAlongShortSide;
     uint clock;  // goes round once every 24 hours, using the whole range of a uint
+    Pond pond;
 
     // Goes from 0 to 1 every so many seconds, or from 1 to 0 if seconds is negative.
     // The period is adjusted to fit a whole number of times into 24 hours, so that

@@ -2,7 +2,7 @@ import simd
 
 struct Pond {
     static let stepsPerSecond = 60
-    private static let lengths: [Float] = [0.35, 0.257, 0.208, 0.275, 0.218]
+    private static let lengths: [Float] = [0.25, 0.185, 0.15, 0.195, 0.16]
 
     let extent: SIMD2<Float>
     private(set) var koi: [Koi] = []
@@ -26,11 +26,10 @@ struct Pond {
         for _ in 0..<10 * Self.stepsPerSecond { step() }
     }
 
-    /// Catches up with the clock. After a long gap it only swims the last few seconds, because
-    /// swimming through all of it would freeze the picture.
-    mutating func advance(to seconds: Double) {
+    /// After a gap longer than the limit, the fish carry on from where they were.
+    mutating func advance(to seconds: Double, catchingUp limit: Double = 60) {
         let wanted = Int(seconds * Double(Self.stepsPerSecond))
-        stepsTaken = max(stepsTaken, wanted - 5 * Self.stepsPerSecond)
+        stepsTaken = max(stepsTaken, wanted - Int(limit * Double(Self.stepsPerSecond)))
         while stepsTaken < wanted {
             step()
             stepsTaken += 1
