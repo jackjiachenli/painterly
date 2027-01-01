@@ -26,25 +26,73 @@ private func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
     }
 }
 
+// At 480 points, cells are 8 pixels across, so a cell's middle is 4 pixels in from its corner.
 @Test func squareSitsOnBlackTheRightWayUp() throws {
-    let scene = try scene("float3 scene(float2 p, constant SceneInput &in) { return float3(p, 1.0); }")
+    let scene = try scene(
+        "Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(p, 1.0), 1.0, 1.0, 0.0, 1.0}; }")
     let image = try Snapshot(scene: scene, size: .square(points: 480), screen: SIMD2(1470, 956)).render()
     #expect(pixel(image, 989, 956) == [0, 0, 0])
     #expect(pixel(image, 1470, 475) == [0, 0, 0])
-    #expect(pixel(image, 990, 476) == [1, 1, 255])
-    #expect(pixel(image, 1949, 476) == [254, 1, 255])
-    #expect(pixel(image, 990, 1435) == [1, 254, 255])
+    #expect(pixel(image, 994, 480) == [1, 1, 255])
+    #expect(pixel(image, 1946, 480) == [255, 1, 255])
+    #expect(pixel(image, 994, 1432) == [1, 255, 255])
     #expect(pixel(image, 1950, 1436) == [0, 0, 0])
 }
 
+private func drawnCell(_ stroke: String) throws -> [String] {
+    let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(1.0), \(stroke)}; }")
+    let image = try Snapshot(scene: scene, size: .square(points: 480)).render()
+    return (400..<408).map { y in
+        (400..<408).map { x in pixel(image, x, y)[0] > 230 ? "#" : "." }.joined()
+    }
+}
+
+@Test func strokesHaveLengthThicknessAngleAndSquareness() throws {
+    let flat = try drawnCell("1.0, 0.25, 0.0, 1.0")
+    #expect(flat == ["........", "........", "........", "########", "########", "........", "........", "........"])
+
+    let upright = try drawnCell("1.0, 0.25, M_PI_2_F, 1.0")
+    #expect(upright == Array(repeating: "...##...", count: 8))
+    #expect(try drawnCell("1.0, 0.25, -M_PI_2_F, 1.0") == upright)
+
+    let short = try drawnCell("0.5, 0.25, 0.0, 1.0")
+    #expect(short == ["........", "........", "........", "..####..", "..####..", "........", "........", "........"])
+
+    let clockwise = try drawnCell("1.0, 0.25, M_PI_4_F, 0.0")
+    #expect(clockwise[2] == "..##....")
+    #expect(clockwise[5] == "....##..")
+
+    #expect(try drawnCell("1.0, 1.0, 0.0, 1.0")[0].first == "#")
+    #expect(try drawnCell("1.0, 1.0, 0.0, 0.0")[0].first == ".")
+}
+
+@Test func gapsAreAsBrightAtTheEdgesAsInTheMiddle() throws {
+    let scene = try scene(
+        "Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(1.0), 0.1, 0.1, 0.0, 0.0}; }")
+    let image = try Snapshot(scene: scene, size: .square(points: 480), screen: SIMD2(1470, 956)).render()
+    let middle = pixel(image, 1470, 956)
+    #expect(middle[0] > 0 && middle[0] < 200)
+    #expect(pixel(image, 990, 476) == middle)
+    #expect(pixel(image, 1949, 1435) == middle)
+}
+
+@Test func onlyBrightPaintGlows() throws {
+    func gap(_ brightness: Double) throws -> Double {
+        let scene = try scene(
+            "Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(\(brightness)), 0.1, 0.1, 0.0, 0.0}; }")
+        return Double(pixel(try Snapshot(scene: scene, size: .square(points: 480)).render(), 400, 400)[0])
+    }
+    #expect(try gap(1.0) / gap(0.25) > 5)
+}
+
 @Test func scenesSeeTheTime() throws {
-    let scene = try scene("float3 scene(float2 p, constant SceneInput &in) { return float3(in.time / 10.0); }")
+    let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(in.time / 10.0)}; }")
     let image = try Snapshot(scene: scene, size: .square(points: 120), seconds: 10).render()
-    #expect(pixel(image, 50, 50) == [255, 255, 255])
+    #expect(pixel(image, 52, 52) == [255, 255, 255])
 }
 
 @Test func compileErrorsPointAtTheSceneFile() throws {
-    let broken = try scene("float3 scene(float2 p, constant SceneInput &in) {\n    return colour;\n}")
+    let broken = try scene("Stroke scene(float2 p, constant SceneInput &in) {\n    return colour;\n}")
     let error = #expect(throws: (any Error).self) { try Snapshot(scene: broken).render() }
     #expect(error?.localizedDescription.contains("\(broken.url.lastPathComponent):2:") == true)
 }
@@ -53,14 +101,14 @@ private func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let file = folder.appending(path: "new folder/scene.png")
-    let scene = try scene("float3 scene(float2 p, constant SceneInput &in) { return float3(1.0, 0.0, 0.2); }")
+    let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(1.0, 0.0, 0.0)}; }")
     try Snapshot(scene: scene, size: .square(points: 120)).write(to: file)
 
     let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
     #expect(CGImageSourceGetType(source) as String? == "public.png")
     let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     #expect(image.width == 240 && image.height == 240)
-    #expect(pixel(image, 100, 100) == [255, 0, 51])
+    #expect(pixel(image, 100, 100) == [255, 0, 0])
 }
 
 @Test func fillScreenNeedsAScreenSize() throws {

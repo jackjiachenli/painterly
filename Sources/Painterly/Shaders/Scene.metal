@@ -10,16 +10,34 @@ struct SceneInput {
     float time;  // seconds
 };
 
-// Each scene file defines this. It returns the colour of the cell centred on p, where
+// The artwork is a grid of cells with one brushstroke in the middle of each.
+struct Stroke {
+    float3 colour;
+    float length = 0.9;  // 0 to 1, where 1 reaches across the cell
+    float thickness = 0.5;  // 0 to 1, the same scale as length
+    float angle = 0.0;  // radians clockwise from horizontal
+    float squareness = 0.0;  // 0 is an oval, 1 is a rectangle
+};
+
+// Each scene file defines this. It returns the stroke for the cell centred on p, where
 // (0, 0) is the top left of the artwork and the shorter side is one unit long.
-float3 scene(float2 p, constant SceneInput &in);
+Stroke scene(float2 p, constant SceneInput &in);
 
 vertex float4 fullScreenTriangle(uint id [[vertex_id]]) {
     return float4(float2((id << 1) & 2, id & 2) * 2.0 - 1.0, 0.0, 1.0);
 }
 
-fragment float4 sceneFragment(float4 position [[position]], constant SceneInput &in [[buffer(0)]]) {
+struct CellOutput {
+    float4 colour [[color(0)]];
+    float4 shape [[color(1)]];
+};
+
+fragment CellOutput sceneFragment(float4 position [[position]], constant SceneInput &in [[buffer(0)]]) {
     float2 p = (position.xy - in.cellsBeforeArtwork) / in.cellsAlongShortSide;
-    if (any(p < 0.0) || any(p > in.extent)) return float4(0.0, 0.0, 0.0, 1.0);
-    return float4(scene(p, in), 1.0);
+    if (any(p < 0.0) || any(p > in.extent)) return {float4(0.0), float4(0.0)};
+
+    Stroke stroke = scene(p, in);
+    // A stroke looks the same after half a turn, so the angle fits in 0 to 1.
+    float halfTurns = fract(stroke.angle / M_PI_F);
+    return {float4(stroke.colour, 1.0), float4(stroke.length, stroke.thickness, halfTurns, stroke.squareness)};
 }

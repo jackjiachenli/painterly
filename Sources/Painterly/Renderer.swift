@@ -7,7 +7,7 @@ final class Renderer {
     private let device: MTLDevice
     private let scenePipeline: MTLRenderPipelineState
     private let canvasPipeline: MTLRenderPipelineState
-    private var cells: MTLTexture?
+    private var cells: (colours: MTLTexture, shapes: MTLTexture)?
 
     static func defaultDevice() throws -> MTLDevice {
         guard let device = MTLCreateSystemDefaultDevice() else {
@@ -27,19 +27,19 @@ final class Renderer {
         let canvasLibrary = try device.makeLibrary(
             source: String(contentsOf: shaders.appending(path: "Canvas.metal"), encoding: .utf8), options: nil)
 
-        scenePipeline = try Self.pipeline(device, sceneLibrary, "sceneFragment", Self.cellFormat)
-        canvasPipeline = try Self.pipeline(device, canvasLibrary, "canvasFragment", canvasFormat)
+        scenePipeline = try Self.pipeline(device, sceneLibrary, "sceneFragment", [Self.cellFormat, Self.cellFormat])
+        canvasPipeline = try Self.pipeline(device, canvasLibrary, "canvasFragment", [canvasFormat])
     }
 
     func draw(_ layout: Layout, seconds: Double, to target: MTLTexture, using commands: MTLCommandBuffer) {
-        let cells = cellTexture(size: layout.grid)
+        let cells = cellTextures(size: layout.grid)
 
         var input = SceneInput(
             extent: layout.extent,
             cellsBeforeArtwork: SIMD2<Float>(layout.cellsBeforeArtwork),
             cellsAlongShortSide: Float(layout.cellsAlongShortSide),
             time: Float(seconds))
-        pass(to: cells, using: commands) { encoder in
+        pass(to: [cells.colours, cells.shapes], using: commands) { encoder in
             encoder.setRenderPipelineState(scenePipeline)
             encoder.setFragmentBytes(&input, length: MemoryLayout<SceneInput>.stride, index: 0)
         }
@@ -48,31 +48,35 @@ final class Renderer {
             artworkOrigin: SIMD2<Float>(layout.artworkOriginPixels),
             cellsBeforeArtwork: SIMD2<Float>(layout.cellsBeforeArtwork),
             pixelsPerCell: Float(layout.pixelsPerCell))
-        pass(to: target, using: commands) { encoder in
+        pass(to: [target], using: commands) { encoder in
             encoder.setRenderPipelineState(canvasPipeline)
             encoder.setFragmentBytes(&canvas, length: MemoryLayout<CanvasInput>.stride, index: 0)
-            encoder.setFragmentTexture(cells, index: 0)
+            encoder.setFragmentTexture(cells.colours, index: 0)
+            encoder.setFragmentTexture(cells.shapes, index: 1)
         }
     }
 
-    private func cellTexture(size: SIMD2<Int>) -> MTLTexture {
-        if let cells, cells.width == size.x, cells.height == size.y { return cells }
+    private func cellTextures(size: SIMD2<Int>) -> (colours: MTLTexture, shapes: MTLTexture) {
+        if let cells, cells.colours.width == size.x, cells.colours.height == size.y { return cells }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Self.cellFormat, width: size.x, height: size.y, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .private
-        let texture = device.makeTexture(descriptor: descriptor)!
-        cells = texture
-        return texture
+        let textures = (
+            colours: device.makeTexture(descriptor: descriptor)!, shapes: device.makeTexture(descriptor: descriptor)!)
+        cells = textures
+        return textures
     }
 
     private func pass(
-        to texture: MTLTexture, using commands: MTLCommandBuffer, configure: (MTLRenderCommandEncoder) -> Void
+        to textures: [MTLTexture], using commands: MTLCommandBuffer, configure: (MTLRenderCommandEncoder) -> Void
     ) {
         let descriptor = MTLRenderPassDescriptor()
-        descriptor.colorAttachments[0].texture = texture
-        descriptor.colorAttachments[0].loadAction = .dontCare
-        descriptor.colorAttachments[0].storeAction = .store
+        for (index, texture) in textures.enumerated() {
+            descriptor.colorAttachments[index].texture = texture
+            descriptor.colorAttachments[index].loadAction = .dontCare
+            descriptor.colorAttachments[index].storeAction = .store
+        }
         let encoder = commands.makeRenderCommandEncoder(descriptor: descriptor)!
         configure(encoder)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -80,12 +84,14 @@ final class Renderer {
     }
 
     private static func pipeline(
-        _ device: MTLDevice, _ library: MTLLibrary, _ fragment: String, _ format: MTLPixelFormat
+        _ device: MTLDevice, _ library: MTLLibrary, _ fragment: String, _ formats: [MTLPixelFormat]
     ) throws -> MTLRenderPipelineState {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "fullScreenTriangle")
         descriptor.fragmentFunction = library.makeFunction(name: fragment)
-        descriptor.colorAttachments[0].pixelFormat = format
+        for (index, format) in formats.enumerated() {
+            descriptor.colorAttachments[index].pixelFormat = format
+        }
         return try device.makeRenderPipelineState(descriptor: descriptor)
     }
 }
