@@ -13,9 +13,7 @@ struct Snapshot {
     var seconds = 0.0
 
     func render() throws -> CGImage {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
-            throw Failure("This Mac has no Metal graphics device.")
-        }
+        let device = try Renderer.defaultDevice()
         let canvas: SIMD2<Int>
         switch (screen, size) {
         case (let screen?, _): canvas = screen &* Int(Self.pixelsPerPoint)
@@ -32,7 +30,7 @@ struct Snapshot {
         let bytesPerRow = canvas.x * 4
         guard let target = device.makeTexture(descriptor: descriptor),
             let pixels = device.makeBuffer(length: bytesPerRow * canvas.y, options: .storageModeShared),
-            let commands = queue.makeCommandBuffer()
+            let commands = device.makeCommandQueue()?.makeCommandBuffer()
         else { throw Failure("Not enough graphics memory for the image.") }
 
         let renderer = try Renderer(device: device, scene: scene, canvasFormat: format)

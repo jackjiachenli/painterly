@@ -11,12 +11,18 @@ swift build
 swift test
 ```
 
-There is no wallpaper window yet, but you can render a scene to a PNG:
+To show the wallpaper, run this. It covers your desktop picture until you press Control-C, and doesn't change your wallpaper setting.
+
+```sh
+swift run Painterly
+```
+
+You can also save a single frame as a PNG:
 
 ```sh
 swift run Painterly snapshot --screen 1470x956 --seconds 12
 ```
 
-Run `swift run Painterly` to see all the options.
+Run `swift run Painterly --help` to see all the options.
 
 Inspired by [koi-wallpaper](https://github.com/sunlesspluto/koi-wallpaper).

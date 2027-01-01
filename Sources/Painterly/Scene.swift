@@ -13,4 +13,13 @@ struct Scene {
             .map(Scene.init)
             .sorted { $0.name < $1.name }
     }
+
+    static func named(_ name: String) throws -> Scene {
+        let scenes = try bundled()
+        guard let scene = scenes.first(where: { $0.name.lowercased() == name.lowercased() }) else {
+            let names = scenes.map(\.name).joined(separator: ", ")
+            throw Failure("There is no scene called \(name). Built-in scenes: \(names).")
+        }
+        return scene
+    }
 }

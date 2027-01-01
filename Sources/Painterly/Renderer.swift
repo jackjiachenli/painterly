@@ -9,6 +9,13 @@ final class Renderer {
     private let canvasPipeline: MTLRenderPipelineState
     private var cells: MTLTexture?
 
+    static func defaultDevice() throws -> MTLDevice {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw Failure("This Mac has no Metal graphics device.")
+        }
+        return device
+    }
+
     init(device: MTLDevice, scene: Scene, canvasFormat: MTLPixelFormat) throws {
         self.device = device
 

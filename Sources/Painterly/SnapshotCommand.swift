@@ -6,7 +6,8 @@ struct Failure: LocalizedError {
 }
 
 let usage = """
-    Usage: Painterly snapshot [options]
+    Usage: Painterly                      Show the wallpaper, Control-C to stop
+           Painterly snapshot [options]   Save one frame as a PNG
 
       --scene NAME      A built-in scene, or a path to a .metal file (default Dusk)
       --size POINTS     Side of the square, or "fill" for the whole screen (default 480)
@@ -20,7 +21,6 @@ struct SnapshotCommand {
     var output: URL
 
     init(arguments: [String]) throws {
-        let bundled = try Scene.bundled()
         var sceneName = "Dusk"
         var size = ArtworkSize.square(points: 480)
         var screen: SIMD2<Int>?
@@ -51,15 +51,7 @@ struct SnapshotCommand {
             }
         }
 
-        let scene: Scene
-        if sceneName.hasSuffix(".metal") {
-            scene = Scene(url: URL(filePath: sceneName))
-        } else if let match = bundled.first(where: { $0.name.lowercased() == sceneName.lowercased() }) {
-            scene = match
-        } else {
-            let names = bundled.map(\.name).joined(separator: ", ")
-            throw Failure("There is no scene called \(sceneName). Built-in scenes: \(names).")
-        }
+        let scene = sceneName.hasSuffix(".metal") ? Scene(url: URL(filePath: sceneName)) : try Scene.named(sceneName)
         snapshot = Snapshot(scene: scene, size: size, screen: screen, seconds: seconds)
         self.output = URL(filePath: output ?? "snapshots/\(scene.name).png")
     }
