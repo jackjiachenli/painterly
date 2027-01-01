@@ -1,3 +1,9 @@
+constant bool lilyPads [[function_constant(0)]];
+constant bool willow [[function_constant(1)]];
+constant bool rosettes [[function_constant(2)]];
+constant bool duckweed [[function_constant(3)]];
+constant bool waterWeed [[function_constant(4)]];
+
 static uint2 scramble(uint2 v) {
     v = v * 1664525u + 1013904223u;
     for (int i = 0; i < 2; i++) {
@@ -36,6 +42,10 @@ static float turned(float speed, constant SceneInput &in) {
 
 static float glow(float2 p) {
     return exp(-dot(p, p));
+}
+
+static float2 rotated(float2 p, float angle) {
+    return float2(p.x * cos(angle) - p.y * sin(angle), p.x * sin(angle) + p.y * cos(angle));
 }
 
 static Stroke paintOver(Stroke under, Stroke over, float opacity) {
@@ -173,8 +183,7 @@ static Stroke paintKoi(Stroke stroke, float2 p, int index, float sunlight, const
 
     float flick = sin(koi.beat + 1.0 + 0.65 * side);
     float sweep = -0.62 - 0.31 * flick + 0.24 * koi.effort;
-    float2 fromFin = float2(along - 0.327, fromSpine - 0.11 - 0.011 * flick);
-    fromFin = float2(fromFin.x * cos(sweep) - fromFin.y * sin(sweep), fromFin.x * sin(sweep) + fromFin.y * cos(sweep));
+    float2 fromFin = rotated(float2(along - 0.327, fromSpine - 0.11 - 0.011 * flick), sweep);
     float bigFin = smoothstep(1.15, 0.78, length(fromFin / float2(0.134, 0.058)));
     float smallFin = smoothstep(1.15, 0.75, length((float2(along, fromSpine) - float2(0.544, 0.067)) / float2(0.071, 0.032)));
 
@@ -200,6 +209,239 @@ static Stroke paintKoi(Stroke stroke, float2 p, int index, float sunlight, const
 
     Stroke body{colour, 0.927, 0.79 + 0.08 * scales, place.angle, 0.12};
     return paintOver(stroke, body, smoothstep(softness, -softness, fromBody));
+}
+
+// Plants are placed by how far across and down the pond they are, from 0 to 1, so that they suit
+// any shape. Their sizes are in the same units as p.
+
+struct Ribbon {
+    float2 root;
+    float length;
+    float spread;  // how far it strays from the current, in radians
+};
+
+constant Ribbon ribbons[] = {
+    {{0.04, 0.37}, 0.3, -0.16}, {{0.05, 0.4}, 0.34, -0.03}, {{0.04, 0.43}, 0.27, 0.1}, {{0.06, 0.46}, 0.2, 0.2},
+    {{0.44, 0.96}, 0.28, -0.18}, {{0.46, 0.97}, 0.35, -0.06}, {{0.48, 0.98}, 0.24, 0.05},
+};
+
+static Stroke paintWeed(Stroke stroke, float2 p, constant SceneInput &in) {
+    float softness = 0.75 / in.cellsAlongShortSide;
+    // One current bends all the weed the same way, and its waves reach each root in turn.
+    float current = -0.25 + 0.1 * sin(turned(0.13, in));
+    for (int i = 0; i < int(sizeof(ribbons) / sizeof(Ribbon)); i++) {
+        Ribbon ribbon = ribbons[i];
+        float angle = current + ribbon.spread;
+        float2 direction = float2(cos(angle), sin(angle));
+        float2 fromRoot = (p - ribbon.root * in.extent) / ribbon.length;
+        float along = dot(fromRoot, direction);
+        float across = dot(fromRoot, float2(-direction.y, direction.x));
+        if (along < -0.05 || along > 1.05 || abs(across) > 0.25) continue;
+
+        along = saturate(along);
+        float wave = turned(1.3, in) - 5.0 * along - 6.0 * ribbon.root.x + 0.5 * i;
+        float sway = 0.06 * along * sin(wave);
+        float steepness = 0.06 * sin(wave) - 0.3 * along * cos(wave);
+
+        float halfWidth = 0.0075 * (1.0 - 0.35 * along);
+        float outside = abs(across - sway) * ribbon.length - halfWidth;
+        float3 green = mix(float3(0.11, 0.26, 0.22), float3(0.3, 0.47, 0.25), along);
+
+        Stroke weed{mix(stroke.colour, green, 0.3 + 0.45 * along), 0.95, 0.24, angle + atan(steepness), 0.1};
+        stroke = paintOver(stroke, weed, smoothstep(softness, -softness, outside));
+    }
+    return stroke;
+}
+
+static float duckweedThickness(float2 p, constant SceneInput &in) {
+    float2 corner = p - float2(0.12, 0.93) * in.extent;
+    float2 bank = p - float2(0.95, 0.3) * in.extent;
+    float rafts = glow(corner / float2(0.17, 0.09)) + glow(bank / float2(0.08, 0.17));
+    return saturate(1.3 * rafts + 0.45 * noise(p * 13.0).z - 0.45);
+}
+
+static Stroke paintDuckweed(Stroke stroke, float2 p, constant SceneInput &in) {
+    stroke.colour *= 1.0 - 0.22 * duckweedThickness(p + 0.02 * towardsLight, in);
+    float thickness = duckweedThickness(p, in);
+    if (thickness == 0.0) return stroke;
+
+    // Each square of a fine grid holds up to one leaf, which can reach into the squares around it.
+    const float squareSize = 0.026;
+    float softness = 0.75 / in.cellsAlongShortSide;
+    float2 home = floor(p / squareSize);
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            float2 square = home + float2(x, y);
+            float4 chance = cornerValues(square);
+            if (chance.x > thickness) continue;
+
+            float angle = 2.0 * M_PI_F * chance.w;
+            float2 centre = (square + 0.2 + 0.6 * chance.yz) * squareSize;
+            float2 q = rotated(p - centre, -angle);
+            float radius = 0.008 + 0.004 * fract(7.0 * chance.y);
+            float outside = (length(q / float2(1.0, 0.75)) - radius) * 0.75;
+            float3 green = mix(float3(0.4, 0.58, 0.27), float3(0.54, 0.66, 0.29), fract(5.0 * chance.z));
+            Stroke leaf{green, 0.55, 0.5, angle};
+            stroke = paintOver(stroke, leaf, smoothstep(softness, -softness, outside));
+        }
+    }
+    return stroke;
+}
+
+struct Rosette {
+    float2 place;
+    float radius;
+    int leaves;
+    bool hasBud;
+};
+
+constant Rosette rosettePlants[] = {
+    {{0.08, 0.5}, 0.055, 6, false}, {{0.17, 0.63}, 0.06, 7, false}, {{0.27, 0.72}, 0.04, 6, false},
+    {{0.58, 0.88}, 0.062, 5, true},
+};
+
+// Where a point is on a rosette, as if it had one straight leaf.
+struct PlaceOnRosette {
+    float outside;  // how far the point is from the plant, negative on it
+    float along;  // 0 at the heart, 1 at the tips
+    float across;  // -1 to 1 from one edge of the leaf to the other
+    float angle;  // the way the leaf points there
+};
+
+static PlaceOnRosette placeOnRosette(float2 q, Rosette rosette) {
+    const float curl = 0.9;
+    float fromHeart = length(q);
+    float along = fromHeart / rosette.radius;
+    float angle = atan2(q.y, q.x);
+    float leafAngle = 2.0 * M_PI_F / rosette.leaves;
+    float offMiddle = angle + curl * along;
+    offMiddle -= leafAngle * round(offMiddle / leafAngle);
+
+    float x = fromHeart * sin(offMiddle);
+    float halfWidth = 0.36 * rosette.radius * sqrt(along * max(1.0 - along * along, 0.0));
+    float leaf = max(abs(x) - halfWidth, fromHeart - rosette.radius);
+    float heart = fromHeart - 0.12 * rosette.radius;
+    return {min(leaf, heart), along, clamp(x / max(halfWidth, 0.0001), -1.0, 1.0), angle - offMiddle - atan(curl * along)};
+}
+
+static Stroke paintRosette(Stroke stroke, float2 p, int index, constant SceneInput &in) {
+    Rosette rosette = rosettePlants[index];
+    float2 centre = rosette.place * in.extent;
+    if (distance(p, centre) > rosette.radius + 0.07) return stroke;
+
+    float seed = index + 1.0;
+    centre += 0.014 * noise(centre * 6.0 + float2(drift(0.18, in), drift(-0.22, in))).xy;
+    centre += 0.008 * float2(sin(turned(0.11, in) + seed), cos(turned(0.13, in) + 1.7 * seed));
+    float2 rock = rippleSlope(centre, in);
+    centre += 0.006 * rock;
+    float spin = 2.4 * seed + 0.3 * sin(turned(0.07, in) + seed) + 0.12 * rock.x;
+
+    float shadow = placeOnRosette(rotated(p + 0.02 * towardsLight - centre, -spin), rosette).outside;
+    stroke.colour *= 1.0 - 0.4 * smoothstep(0.012, -0.01, shadow);
+
+    PlaceOnRosette place = placeOnRosette(rotated(p - centre, -spin), rosette);
+    float angle = place.angle + spin;
+    float2 leafSide = float2(-sin(angle), cos(angle));
+    float onLeaf = step(0.15, place.along);
+    float3 colour = mix(float3(0.46, 0.6, 0.33), float3(0.25, 0.44, 0.29), smoothstep(0.1, 0.9, place.along));
+    colour *= 0.93 + 0.07 * cos(9.42 * place.across);
+    colour *= 1.0 - 0.2 * onLeaf * exp(-30.0 * place.across * place.across);
+    colour *= 0.92 - 0.18 * place.across * dot(leafSide, towardsLight) - 0.15 * dot(rock, towardsLight);
+    colour = mix(colour, float3(0.66, 0.72, 0.42), 0.35 * onLeaf * smoothstep(0.7, 1.0, abs(place.across)));
+    if (rosette.hasBud) colour = mix(float3(0.9, 0.86, 0.62), colour, smoothstep(0.1, 0.18, place.along));
+
+    float softness = 0.75 / in.cellsAlongShortSide;
+    return paintOver(stroke, Stroke{colour, 0.85, 0.4, angle, 0.25}, smoothstep(softness, -softness, place.outside));
+}
+
+struct LilyPad {
+    float2 place;
+    float radius;
+    float slitAngle;
+    float brightness;
+};
+
+constant LilyPad pads[] = {
+    {{0.89, 0.25}, 0.095, 2.21, 0.68}, {{0.705, 0.345}, 0.046, 2.48, 1.39}, {{0.785, 0.395}, 0.07, 0.36, 1.39},
+    {{0.965, 0.47}, 0.078, 1.65, 1.2}, {{0.075, 0.82}, 0.075, 0.84, 0.75}, {{0.185, 0.91}, 0.046, -1.76, 0.68},
+    {{0.87, 0.89}, 0.055, -0.81, 0.75},
+};
+
+static float lightAboveWater(float sunlight) {
+    return 0.68 + 0.69 * sunlight;
+}
+
+static Stroke paintLilyPad(
+    Stroke stroke, float2 p, int index, float2 ripple, float sunlight, constant SceneInput &in
+) {
+    LilyPad pad = pads[index];
+    float pace = 0.69 + 0.037 * index;
+    float bob = turned(pace, in) + 3.0 * index;
+    float2 centre = pad.place * in.extent + 0.0035 * ripple;
+    centre += 0.0022 * float2(sin(bob), cos(turned(0.81 * pace, in) + 2.4 * index));
+    float slit = pad.slitAngle + 0.031 * sin(bob);
+
+    float2 q = (p - centre) / pad.radius;
+    if (length(q) > 1.5) return stroke;
+    stroke.colour *= 1.0 - 0.56 * smoothstep(1.32, 0.84, distance(q, float2(0.07, 0.16)));
+
+    float angle = atan2(q.y, q.x);
+    float wavy = length(q) + 0.019 * sin(7.0 * angle + slit) + 0.012 * sin(12.0 * angle + 1.0);
+    float softness = 0.61 / (in.cellsAlongShortSide * pad.radius);
+    float fromSlit = abs(angle - slit - 2.0 * M_PI_F * round((angle - slit) / (2.0 * M_PI_F)));
+    float covered = smoothstep(1.0 + softness, 1.0 - softness, wavy);
+    covered *= smoothstep(-0.017, 0.066, (fromSlit - 0.174) * wavy);
+
+    float veins = pow(0.5 + 0.5 * cos(15.0 * angle + 0.82 * sin(5.0 * wavy) + slit), 5.0);
+    float shine = saturate(0.75 * dot(q, towardsLight) + 0.35);
+    float lit = (0.43 + 0.49 * shine + 0.14 * noise(p * 31.0).z) * lightAboveWater(sunlight) * pad.brightness;
+    lit *= 1.0 + 0.098 * sin(bob + q.x);
+    float3 colour = mix(float3(0.112, 0.273, 0.159), float3(0.494, 0.74, 0.33), saturate(lit));
+    colour += float3(0.28, 0.285, 0.26) * shine * shine * lit;
+    colour *= mix(0.68, 1.0, saturate(lit + 0.08)) * (1.0 - 0.42 * veins - 0.26 * smoothstep(0.88, 1.0, wavy));
+
+    Stroke leaf{colour, 0.876, 0.842 - 0.4 * veins, veins > 0.3 ? angle : 0.0, 0.83};
+    return paintOver(stroke, leaf, covered);
+}
+
+static Stroke paintWillow(Stroke stroke, float2 p, float sunlight, constant SceneInput &in) {
+    if (p.y > 0.6) return stroke;
+    float light = lightAboveWater(sunlight);
+    float across = p.x / in.extent.x;
+
+    for (int row = 0; row < 2; row++) {
+        float strandsPerUnit = row == 0 ? 13.0 : 11.0;
+        float breeze = 0.013 * sin(13.0 * (p.x + p.y) + turned(0.87, in) + row);
+        breeze += 0.012 * sin(5.0 * p.x + turned(1.25, in) + row);
+        float x = (p.x - breeze * p.y) * strandsPerUnit + 0.43 * row;
+        float strand = round(x);
+        float4 chance = cornerValues(float2(strand, 31.0 + row)) * 2.0 - 1.0;
+
+        float length = (0.33 + 0.13 * chance.x) * smoothstep(0.62, 0.03, across) + 0.04;
+        if (across > 0.54) length = across < 0.745 ? 0.0 : 0.04 + 0.11 * abs(chance.y);
+        if (row == 1) length *= 0.51;
+        if (p.y > length) continue;
+
+        float fromStem = (x - strand) / strandsPerUnit + 0.005 * chance.w;
+        Stroke stem{float3(0.33, 0.56, 0.18) * light, 0.96, 0.337, M_PI_2_F, 0.21};
+        stroke = paintOver(stroke, stem, smoothstep(0.0043, 0.0015, abs(fromStem)));
+
+        float leafPosition = 64.0 * p.y + chance.z;
+        float side = fmod(floor(leafPosition + 2.0), 2.0) * 2.0 - 1.0;
+        float fromLeaf = abs(fromStem - 0.0095 * side) + 0.004 * abs(fract(leafPosition) - 0.5);
+        float yellow = saturate(0.54 + 0.37 * chance.y + 0.21 * sin(23.0 * p.y + chance.y));
+        float3 colour = mix(float3(0.184, 0.455, 0.174), float3(0.875, 0.852, 0.267), yellow);
+        Stroke leaf{colour * (0.64 + 0.34 * light), 0.973, 0.425, 0.916 * side, 0.15};
+        stroke = paintOver(stroke, leaf, smoothstep(0.0063, 0.0026, fromLeaf));
+    }
+
+    float edge = 0.04 + 0.024 * cos(5.96 * across - 0.33) + 0.01 * sin(21.0 * p.x) + 0.012 * noise(p * 32.0).w;
+    float4 clumps = noise(p * float2(24.0, 30.0) + float2(drift(0.09, in), 0.0));
+    float pale = saturate(0.3 + 0.2 * cos(4.0 * across) + 0.5 * clumps.x - 0.2 * p.y / edge);
+    Stroke canopy{mix(float3(0.023, 0.215, 0.131), float3(0.49, 0.667, 0.249), pale) * (0.72 + 0.31 * light), 0.99, 0.51};
+    canopy.angle = M_PI_2_F + 0.46 * sin(53.0 * p.x + turned(0.67, in)) + 0.27 * clumps.z;
+    canopy.squareness = 0.13;
+    return paintOver(stroke, canopy, smoothstep(edge + 0.009, edge - 0.009, p.y));
 }
 
 Stroke scene(float2 p, constant SceneInput &in) {
@@ -253,11 +495,21 @@ Stroke scene(float2 p, constant SceneInput &in) {
     stroke.squareness = 0.04;
 
     float2 underwater = p + 0.012 * ripple * smoothstep(0.0, 0.04, fromBank);
+    if (waterWeed) stroke = paintWeed(stroke, underwater, in);
     for (int i = in.pond.koiCount - 1; i >= 0; i--) {
         stroke = paintKoi(stroke, underwater, i, sunlight, in);
     }
 
     float sparkle = saturate((0.61 * glint + 0.5 * flecks) * (0.62 + 1.21 * sunlight));
     stroke.colour = mix(stroke.colour, float3(1.0), 0.91 * sparkle);
+
+    if (duckweed) stroke = paintDuckweed(stroke, p - 0.014 * flow - 0.004 * ripple, in);
+    if (rosettes) {
+        for (int i = 0; i < int(sizeof(rosettePlants) / sizeof(Rosette)); i++) stroke = paintRosette(stroke, p, i, in);
+    }
+    if (lilyPads) {
+        for (int i = 0; i < int(sizeof(pads) / sizeof(LilyPad)); i++) stroke = paintLilyPad(stroke, p, i, ripple, sunlight, in);
+    }
+    if (willow) stroke = paintWillow(stroke, p, sunlight, in);
     return stroke;
 }

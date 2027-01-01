@@ -44,7 +44,6 @@ struct Koi {
     private var untilNewWander: Float = 0
     private var untilNewSpeed: Float = 0
     private var untilNewDepth: Float = 0
-    private var untilNextFlick: Float
 
     init(length: Float, at position: SIMD2<Float>, using random: inout some RandomNumberGenerator) {
         self.length = length
@@ -56,7 +55,6 @@ struct Koi {
         self.heading = heading
         depth = .random(in: 0.05...0.4, using: &random)
         beat = .random(in: 0...(2 * .pi), using: &random)
-        untilNextFlick = .random(in: 0...35, using: &random)
         layOutSpine()
     }
 
@@ -71,7 +69,7 @@ struct Koi {
         changeMind(after: seconds, in: pond, among: others, using: &random)
         steer(for: seconds, in: pond, among: others)
         dragBody()
-        let isFlicking = beatTailAndMaybeFlick(for: seconds, using: &random)
+        let isFlicking = beatTailAndMaybeFlick(for: seconds)
         layOutSpine()
 
         let tail = spine[Self.jointCount - 2].position
@@ -185,19 +183,14 @@ struct Koi {
         return wave + leanIntoTurn
     }
 
-    private mutating func beatTailAndMaybeFlick(
-        for seconds: Float, using random: inout some RandomNumberGenerator
-    ) -> Bool {
+    private mutating func beatTailAndMaybeFlick(for seconds: Float) -> Bool {
         let wantedEffort = min(1, 4.85 * speed + 0.15 * abs(turnRate))
         effort += (wantedEffort - effort) * easing(4, seconds)
         beat += (1.82 + 2.92 * effort + 6 * speed) * seconds
-        untilNextFlick -= seconds
 
         guard beat >= 2 * .pi else { return false }
         beat -= 2 * .pi
-        guard untilNextFlick <= 0, effort > 0.24, depth < 0.5 else { return false }
-        untilNextFlick = .random(in: 15...35, using: &random)
-        return true
+        return effort > 0.24 && depth < 0.5
     }
 }
 

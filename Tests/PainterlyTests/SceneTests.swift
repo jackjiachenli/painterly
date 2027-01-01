@@ -85,6 +85,22 @@ private let striped = """
     #expect(throws: Failure.self) { try middle(without: ["green"]) }
 }
 
+@Test func everyBuiltInOptionChangesThePicture() throws {
+    let device = try Renderer.defaultDevice()
+    for scene in try Scene.bundled() {
+        func picture(without turnedOff: Set<String>) throws -> Data {
+            try Snapshot(scene: scene, turnedOff: turnedOff, size: .square(points: 240), seconds: 5)
+                .render().dataProvider!.data! as Data
+        }
+        let everything = try picture(without: [])
+        let options = try CompiledScene(scene, turnedOff: [], device: device, canvasFormat: .rgba8Unorm).options
+        #expect(!options.isEmpty)
+        for option in options {
+            #expect(try picture(without: [option.name]) != everything, "\(option.title) in \(scene.name)")
+        }
+    }
+}
+
 @Test func onlyPlainTextFilesAreRead() throws {
     let file = try scene("")
     func render() throws { _ = try Snapshot(scene: file, size: .square(points: 120)).render() }

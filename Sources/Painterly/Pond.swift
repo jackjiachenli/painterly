@@ -9,6 +9,7 @@ struct Pond {
     private(set) var ripples: Ripples
     private var random: SeededRandom
     private var stepsTaken = 0
+    private var untilNextSplash: Float = 0
 
     init(extent: SIMD2<Float>, seed: UInt64) {
         self.extent = extent
@@ -37,13 +38,19 @@ struct Pond {
     }
 
     private mutating func step() {
+        let seconds = 1 / Float(Self.stepsPerSecond)
         ripples.step()
+        untilNextSplash -= seconds
         let neighbours = koi.map(\.asNeighbour)
         for i in koi.indices {
             var others = neighbours
             others.remove(at: i)
-            let splash = koi[i].swim(for: 1 / Float(Self.stepsPerSecond), in: extent, among: others, using: &random)
-            if let splash { ripples.splash(at: splash.position, strength: splash.strength) }
+            let splash = koi[i].swim(for: seconds, in: extent, among: others, using: &random)
+            // The whole pond shares one timer, or several fish would splash at once.
+            if let splash, untilNextSplash <= 0 {
+                ripples.splash(at: splash.position, strength: splash.strength)
+                untilNextSplash = .random(in: 30...60, using: &random)
+            }
         }
     }
 }

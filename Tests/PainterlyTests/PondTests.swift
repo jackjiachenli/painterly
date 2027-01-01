@@ -53,7 +53,7 @@ func koiKeepSwimmingAndTurnAwayFromTheBank(extent: SIMD2<Float>) {
     #expect(touching < 85)
 }
 
-@Test func koiBeatTheirTailsAndSplash() {
+@Test func koiBeatTheirTails() {
     var pond = Pond(extent: SIMD2(1, 1), seed: 7)
     var depths: [Float] = [], efforts: [Float] = [], beats: [Float] = [], tailAngles: [Float] = []
     for frame in 1...400 {
@@ -74,7 +74,21 @@ func koiKeepSwimmingAndTurnAwayFromTheBank(extent: SIMD2<Float>) {
     let tailTravel = zip(tailAngles, tailAngles.dropFirst()).reduce(0) { $0 + abs($1.1 - $1.0) }
     #expect(tailTravel > 18)
     #expect(depths.allSatisfy { (0...1).contains($0) } && efforts.allSatisfy { (0...1).contains($0) })
-    #expect(pond.ripples.heights.contains { abs($0) > 0.01 })
+}
+
+@Test func fishSplashOneAtATimeAndNotOften() {
+    var pond = Pond(extent: SIMD2(1.54, 1), seed: 1)
+    var splashes: [Double] = []
+    var isCalm = false
+    for tick in 1...480 {
+        let seconds = Double(tick) / 4
+        pond.advance(to: seconds)
+        let highest = pond.ripples.heights.reduce(0) { max($0, abs($1)) }
+        if isCalm && highest > 0.15 { splashes.append(seconds) }
+        isCalm = highest < 0.1 || (isCalm && highest <= 0.15)
+    }
+    #expect((2...4).contains(splashes.count))
+    #expect(zip(splashes, splashes.dropFirst()).allSatisfy { $1 - $0 > 29 })
 }
 
 @Test func biggerPondsHaveMoreKoi() {
