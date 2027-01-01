@@ -2,20 +2,24 @@ import Foundation
 
 struct Scene: Equatable {
     let url: URL
+    var isBuiltIn = false
 
     var name: String { url.deletingPathExtension().lastPathComponent }
 
     static let userFolder = URL.applicationSupportDirectory.appending(path: "Painterly/Scenes")
 
+    var nameOrPath: String { isBuiltIn ? name : url.path }
+
     static func bundled() throws -> [Scene] {
         try scenes(in: Bundle.resources.resourceURL!.appending(path: "Scenes"))
+            .map { Scene(url: $0.url, isBuiltIn: true) }
     }
 
     static func scenes(in folder: URL) throws -> [Scene] {
         try FileManager.default
             .contentsOfDirectory(at: folder.resolvingSymlinksInPath(), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
             .filter { isSceneFile($0) && isFile($0) }
-            .map(Scene.init)
+            .map { Scene(url: $0) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 

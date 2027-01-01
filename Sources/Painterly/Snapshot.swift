@@ -8,6 +8,7 @@ struct Snapshot {
     static let pixelsPerPoint = 2.0
 
     var scene: Scene
+    var turnedOff: Set<String> = []
     var size = ArtworkSize.square(points: 480)
     var screen: SIMD2<Int>?
     var seconds = 0.0
@@ -23,7 +24,10 @@ struct Snapshot {
         let layout = Layout(canvasPixels: canvas, size: size, pixelsPerPoint: Self.pixelsPerPoint)
 
         let format = MTLPixelFormat.rgba8Unorm
-        let compiled = try CompiledScene(scene, device: device, canvasFormat: format)
+        let compiled = try CompiledScene(scene, turnedOff: turnedOff, device: device, canvasFormat: format)
+        if let unknown = turnedOff.subtracting(compiled.options.map(\.name)).min() {
+            throw Failure("\(scene.name) doesn't have an option called \(unknown).")
+        }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: format, width: canvas.x, height: canvas.y, mipmapped: false)
         descriptor.usage = .renderTarget

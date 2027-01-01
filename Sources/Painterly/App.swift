@@ -23,7 +23,10 @@ final class App: NSObject, NSApplicationDelegate {
         statusMenu = menu
         wallpaper.followLowPowerMode()
         // Before covering the screens, so that the default scene doesn't flash up first.
-        let problem = Result { try wallpaper.show(.find(Settings.scene)) }
+        let problem = Result {
+            let scene = try Scene.find(Settings.scene)
+            try wallpaper.show(scene, turnedOff: Settings.turnedOff(in: scene))
+        }
         coverScreens()
         watchForChanges()
         if case .failure(let error) = problem { menu.report(error) }

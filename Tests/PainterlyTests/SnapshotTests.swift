@@ -4,7 +4,7 @@ import ImageIO
 import Testing
 @testable import Painterly
 
-private func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
+func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
     let data = image.dataProvider!.data! as Data
     let start = y * image.bytesPerRow + x * 4
     return Array(data[start..<start + 3])

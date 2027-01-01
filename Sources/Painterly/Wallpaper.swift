@@ -16,15 +16,25 @@ final class Wallpaper {
     private var windows: [WallpaperWindow] = []
     private var coverageTimer: Timer?
 
-    init(scene: Scene) throws {
+    init(scene: Scene, turnedOff: Set<String>) throws {
         device = try Renderer.defaultDevice()
-        compiledScene = try CompiledScene(scene, device: device, canvasFormat: WallpaperView.pixelFormat)
+        compiledScene = try CompiledScene(
+            scene, turnedOff: turnedOff, device: device, canvasFormat: WallpaperView.pixelFormat)
     }
 
     var scene: Scene { compiledScene.scene }
 
-    func show(_ scene: Scene) throws {
-        let compiled = try CompiledScene(scene, device: device, canvasFormat: WallpaperView.pixelFormat)
+    var options: [CompiledScene.Option] { compiledScene.options }
+
+    func show(_ scene: Scene, turnedOff: Set<String>) throws {
+        try show(CompiledScene(scene, turnedOff: turnedOff, device: device, canvasFormat: WallpaperView.pixelFormat))
+    }
+
+    func turn(_ option: CompiledScene.Option, on isOn: Bool) throws {
+        try show(compiledScene.turning(option, on: isOn))
+    }
+
+    private func show(_ compiled: CompiledScene) throws {
         try rehearse(compiled)
         compiledScene = compiled
         for window in windows {

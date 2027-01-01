@@ -1,3 +1,5 @@
+constant bool sailingBoat [[function_constant(0)]];
+
 static float random(float2 p) {
     return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
 }
@@ -33,7 +35,7 @@ struct Boat {
 
 constant float boatHeight = 0.17;
 
-static Boat sailingBoat(constant SceneInput &in) {
+static Boat placeBoat(constant SceneInput &in) {
     const float speed = 0.004;
     const float margin = 0.1;
     float journey = in.extent.x + 2.0 * margin;
@@ -58,6 +60,8 @@ struct Paint {
 };
 
 static Paint boatPaint(float2 p, Boat boat, float edgeWidth) {
+    if (!sailingBoat) return Paint{float3(0.0), 0.0};
+
     // From here on, y goes up and the mast is one unit tall.
     float2 q = (p - boat.position) / boatHeight;
     q = float2(q.x * cos(boat.lean) + q.y * sin(boat.lean), q.x * sin(boat.lean) - q.y * cos(boat.lean));
@@ -133,7 +137,7 @@ static Stroke water(float2 p, float2 sun, float horizon, Boat boat, constant Sce
 Stroke scene(float2 p, constant SceneInput &in) {
     const float horizon = 0.6;
     float2 sun = float2(in.extent.x * 0.5, 0.42);
-    Boat boat = sailingBoat(in);
+    Boat boat = placeBoat(in);
     Stroke stroke = p.y < horizon ? sky(p, sun, horizon, in) : water(p, sun, horizon, boat, in);
 
     if (p.y < boat.position.y) {

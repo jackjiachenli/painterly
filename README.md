@@ -22,6 +22,12 @@ It covers your desktop picture until you quit, and doesn't change your wallpaper
 
 To add scenes of your own, choose Scene > Open Scenes Folder and put `.metal` files there. They show up in the Scene menu. After editing one, choose it again to see the changes. If there's a mistake in it, Painterly tells you which line and keeps showing what it had. [Dusk.metal](Sources/Painterly/Scenes/Dusk.metal) is an example, and [Scene.metal](Sources/Painterly/Shaders/Scene.metal) shows what a scene can use.
 
+A scene can also have parts that people turn on and off in the Scene menu. Add a line like this one to the scene, then check `sailingBoat` in an `if`. It shows up as Sailing Boat, and starts on.
+
+```metal
+constant bool sailingBoat [[function_constant(0)]];
+```
+
 You can also save a single frame as a PNG:
 
 ```sh

@@ -46,16 +46,17 @@ final class StatusMenu: NSObject {
 
     private func fillSceneMenu() {
         sceneMenu.removeAllItems()
-        addScenes((try? Scene.bundled()) ?? [], action: #selector(chooseBundledScene))
-        addScenes((try? Scene.scenes(in: Scene.userFolder)) ?? [], action: #selector(chooseUserScene))
+        addScenes((try? Scene.bundled()) ?? [])
+        addScenes((try? Scene.scenes(in: Scene.userFolder)) ?? [])
+        addOptions()
         let item = sceneMenu.addItem(withTitle: "Open Scenes Folder", action: #selector(openFolder), keyEquivalent: "")
         item.target = self
     }
 
-    private func addScenes(_ scenes: [Scene], action: Selector) {
+    private func addScenes(_ scenes: [Scene]) {
         guard !scenes.isEmpty else { return }
         for scene in scenes {
-            let item = sceneMenu.addItem(withTitle: scene.name, action: action, keyEquivalent: "")
+            let item = sceneMenu.addItem(withTitle: scene.name, action: #selector(chooseScene), keyEquivalent: "")
             item.target = self
             item.representedObject = scene
             item.state = scene == wallpaper.scene ? .on : .off
@@ -63,20 +64,33 @@ final class StatusMenu: NSObject {
         sceneMenu.addItem(.separator())
     }
 
-    @objc private func chooseBundledScene(_ item: NSMenuItem) {
-        guard let scene = item.representedObject as? Scene else { return }
-        show(scene, rememberedAs: scene.name)
+    private func addOptions() {
+        guard !wallpaper.options.isEmpty else { return }
+        sceneMenu.addItem(.sectionHeader(title: "\(wallpaper.scene.name) Options"))
+        for option in wallpaper.options {
+            let item = sceneMenu.addItem(withTitle: option.title, action: #selector(toggleOption), keyEquivalent: "")
+            item.target = self
+            item.representedObject = option
+            item.state = option.isOn ? .on : .off
+        }
+        sceneMenu.addItem(.separator())
     }
 
-    @objc private func chooseUserScene(_ item: NSMenuItem) {
+    @objc private func chooseScene(_ item: NSMenuItem) {
         guard let scene = item.representedObject as? Scene else { return }
-        show(scene, rememberedAs: scene.url.path)
-    }
-
-    private func show(_ scene: Scene, rememberedAs setting: String) {
         do {
-            try wallpaper.show(scene)
-            Settings.scene = setting
+            try wallpaper.show(scene, turnedOff: Settings.turnedOff(in: scene))
+            Settings.scene = scene.nameOrPath
+        } catch {
+            report(error)
+        }
+    }
+
+    @objc private func toggleOption(_ item: NSMenuItem) {
+        guard let option = item.representedObject as? CompiledScene.Option else { return }
+        do {
+            try wallpaper.turn(option, on: !option.isOn)
+            Settings.remember(option.name, isOn: !option.isOn, in: wallpaper.scene)
         } catch {
             report(error)
         }

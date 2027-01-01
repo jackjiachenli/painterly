@@ -10,6 +10,7 @@ let usage = """
            Painterly snapshot [options]   Save one frame as a PNG
 
       --scene NAME      A built-in scene, or a path to a .metal file (default Dusk)
+      --without OPTION  Turn off one of the scene's options, such as sailingBoat
       --size POINTS     Side of the square, or "fill" for the whole screen (default 480)
       --screen WxH      Include the screen around the square, in points
       --seconds N       How far into the animation (default 0)
@@ -22,6 +23,7 @@ struct SnapshotCommand {
 
     init(arguments: [String]) throws {
         var sceneName = "Dusk"
+        var turnedOff: Set<String> = []
         var size = ArtworkSize.square(points: 480)
         var screen: SIMD2<Int>?
         var seconds = 0.0
@@ -33,6 +35,8 @@ struct SnapshotCommand {
             switch option {
             case "--scene":
                 sceneName = value
+            case "--without":
+                turnedOff.insert(value)
             case "--size" where value == "fill":
                 size = .fillScreen
             case "--size":
@@ -52,7 +56,7 @@ struct SnapshotCommand {
         }
 
         let scene = try Scene.find(sceneName)
-        snapshot = Snapshot(scene: scene, size: size, screen: screen, seconds: seconds)
+        snapshot = Snapshot(scene: scene, turnedOff: turnedOff, size: size, screen: screen, seconds: seconds)
         self.output = URL(filePath: output ?? "snapshots/\(scene.name).png")
     }
 

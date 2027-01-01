@@ -49,7 +49,40 @@ func aMissingSceneFunctionIsExplained(source: String) throws {
         constant float speed [[function_constant(0)]];
         Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(speed)}; }
         """
-    #expect(try message(from: source).hasPrefix("Mine.metal can't use function_constant for speed."))
+    #expect(try message(from: source).hasPrefix("Mine.metal can't use function_constant for speed, because it isn't a bool."))
+}
+
+private let striped = """
+    constant bool blue [[function_constant(4)]];
+    constant bool redStripes_onTop [[function_constant(2)]];
+    Stroke scene(float2 p, constant SceneInput &in) {
+        return Stroke{float3(redStripes_onTop ? 1.0 : 0.0, 0.0, blue ? 1.0 : 0.0)};
+    }
+    """
+
+@MainActor
+@Test func optionsAreTurnedOffWithoutReadingTheFileAgain() throws {
+    let scene = try scene(striped)
+    let wallpaper = try Wallpaper(scene: scene, turnedOff: ["blue", "gone"])
+    #expect(wallpaper.options.map(\.title) == ["Red Stripes On Top", "Blue"])
+    #expect(wallpaper.options.map(\.isOn) == [true, false])
+
+    try "half edit".write(to: scene.url, atomically: true, encoding: .utf8)
+    try wallpaper.turn(wallpaper.options[0], on: false)
+    try wallpaper.turn(wallpaper.options[1], on: true)
+    #expect(wallpaper.options.map(\.isOn) == [false, true])
+}
+
+@Test func turnedOffOptionsAreNotDrawn() throws {
+    func middle(without turnedOff: Set<String>) throws -> [UInt8] {
+        let image = try Snapshot(scene: scene(striped), turnedOff: turnedOff, size: .square(points: 120)).render()
+        return pixel(image, 116, 116)
+    }
+    let red = try middle(without: ["blue"])
+    let blue = try middle(without: ["redStripes_onTop"])
+    #expect(red[0] > 200 && red[2] < 50)
+    #expect(blue[0] < 50 && blue[2] > 200)
+    #expect(throws: Failure.self) { try middle(without: ["green"]) }
 }
 
 @Test func onlyPlainTextFilesAreRead() throws {
@@ -68,10 +101,10 @@ func aMissingSceneFunctionIsExplained(source: String) throws {
 @MainActor
 @Test func aBrokenSceneLeavesTheCurrentOneShowing() throws {
     let working = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(1.0)}; }")
-    let wallpaper = try Wallpaper(scene: .named("Dusk"))
-    try wallpaper.show(working)
-    #expect(throws: Failure.self) { try wallpaper.show(scene("oops")) }
-    #expect(throws: (any Error).self) { try wallpaper.show(Scene(url: URL(filePath: "/nowhere/Gone.metal"))) }
+    let wallpaper = try Wallpaper(scene: .named("Dusk"), turnedOff: [])
+    try wallpaper.show(working, turnedOff: [])
+    #expect(throws: Failure.self) { try wallpaper.show(scene("oops"), turnedOff: []) }
+    #expect(throws: (any Error).self) { try wallpaper.show(Scene(url: URL(filePath: "/nowhere/Gone.metal")), turnedOff: []) }
     #expect(wallpaper.scene == working)
 }
 

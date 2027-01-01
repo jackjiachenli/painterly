@@ -8,7 +8,8 @@ struct Painterly {
         do {
             switch arguments.first {
             case nil:
-                let app = App(wallpaper: try Wallpaper(scene: .named("Dusk")))
+                let dusk = try Scene.named("Dusk")
+                let app = App(wallpaper: try Wallpaper(scene: dusk, turnedOff: Settings.turnedOff(in: dusk)))
                 // NSApplication doesn't keep its delegate alive, so hold on to it here.
                 withExtendedLifetime(app) { app.run() }
             case "snapshot":

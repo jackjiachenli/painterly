@@ -2,13 +2,27 @@ import Foundation
 import Metal
 
 struct CompiledScene {
+    struct Option {
+        let name: String
+        let isOn: Bool
+
+        var title: String {
+            name.replacing(/([a-z0-9])([A-Z])/) { "\($0.1) \($0.2)" }
+                .split(whereSeparator: { $0 == "_" || $0 == " " })
+                .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+                .joined(separator: " ")
+        }
+    }
+
     static let cellFormat = MTLPixelFormat.rgba8Unorm
 
     let scene: Scene
-    let scenePipeline: MTLRenderPipelineState
+    private(set) var options: [Option]
+    private(set) var scenePipeline: MTLRenderPipelineState
     let canvasPipeline: MTLRenderPipelineState
+    private let library: MTLLibrary
 
-    init(_ scene: Scene, device: MTLDevice, canvasFormat: MTLPixelFormat) throws {
+    init(_ scene: Scene, turnedOff: Set<String>, device: MTLDevice, canvasFormat: MTLPixelFormat) throws {
         self.scene = scene
 
         let shaders = Bundle.resources.resourceURL!.appending(path: "Shaders")
@@ -21,19 +35,45 @@ struct CompiledScene {
         let source = text.trimmingPrefix("\u{FEFF}")
 
         do {
-            let library = try device.makeLibrary(source: "\(prelude)\n#line 1 \"scene\"\n\(source)", options: nil)
-            // Metal quits the whole app if a pipeline uses one of these without a value.
-            if let constant = library.makeFunction(name: "sceneFragment")?.functionConstantsDictionary.keys.first {
-                throw Failure("\(file) can't use function_constant for \(constant). Give it a value instead.")
-            }
-            scenePipeline = try Self.pipeline(device, library, "sceneFragment", [Self.cellFormat, Self.cellFormat])
-        } catch where !(error is Failure) {
+            library = try device.makeLibrary(source: "\(prelude)\n#line 1 \"scene\"\n\(source)", options: nil)
+        } catch {
             throw Failure(Self.explain(error.localizedDescription, in: file))
         }
+        let constants = library.makeFunction(name: "sceneFragment")?.functionConstantsDictionary.values
+            .sorted { $0.index < $1.index } ?? []
+        if let other = constants.first(where: { $0.type != .bool }) {
+            throw Failure("\(file) can't use function_constant for \(other.name), because it isn't a bool.")
+        }
+        options = constants.map { Option(name: $0.name, isOn: !turnedOff.contains($0.name)) }
+        scenePipeline = try Self.scenePipeline(library, options, file)
 
         let canvasLibrary = try device.makeLibrary(
             source: String(contentsOf: shaders.appending(path: "Canvas.metal"), encoding: .utf8), options: nil)
-        canvasPipeline = try Self.pipeline(device, canvasLibrary, "canvasFragment", [canvasFormat])
+        canvasPipeline = try Self.pipeline(
+            canvasLibrary, canvasLibrary.makeFunction(name: "canvasFragment"), [canvasFormat])
+    }
+
+    func turning(_ option: Option, on isOn: Bool) throws -> CompiledScene {
+        var changed = self
+        changed.options = options.map { $0.name == option.name ? Option(name: $0.name, isOn: isOn) : $0 }
+        changed.scenePipeline = try Self.scenePipeline(library, changed.options, scene.url.lastPathComponent)
+        return changed
+    }
+
+    private static func scenePipeline(
+        _ library: MTLLibrary, _ options: [Option], _ file: String
+    ) throws -> MTLRenderPipelineState {
+        let values = MTLFunctionConstantValues()
+        for option in options {
+            var isOn = option.isOn
+            values.setConstantValue(&isOn, type: .bool, withName: option.name)
+        }
+        do {
+            let fragment = try library.makeFunction(name: "sceneFragment", constantValues: values)
+            return try pipeline(library, fragment, [cellFormat, cellFormat])
+        } catch {
+            throw Failure(explain(error.localizedDescription, in: file))
+        }
     }
 
     private static func explain(_ message: String, in file: String) -> String {
@@ -57,14 +97,14 @@ struct CompiledScene {
     }
 
     private static func pipeline(
-        _ device: MTLDevice, _ library: MTLLibrary, _ fragment: String, _ formats: [MTLPixelFormat]
+        _ library: MTLLibrary, _ fragment: MTLFunction?, _ formats: [MTLPixelFormat]
     ) throws -> MTLRenderPipelineState {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "fullScreenTriangle")
-        descriptor.fragmentFunction = library.makeFunction(name: fragment)
+        descriptor.fragmentFunction = fragment
         for (index, format) in formats.enumerated() {
             descriptor.colorAttachments[index].pixelFormat = format
         }
-        return try device.makeRenderPipelineState(descriptor: descriptor)
+        return try library.device.makeRenderPipelineState(descriptor: descriptor)
     }
 }

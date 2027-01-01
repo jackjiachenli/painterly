@@ -15,3 +15,19 @@ import Testing
         #expect(Settings.size == .medium)
     }
 }
+
+@Test func turnedOffOptionsAreRememberedForEachScene() throws {
+    defer { UserDefaults.standard.removeObject(forKey: "turnedOff") }
+    let dusk = try Scene.named("Dusk")
+    let mine = Scene(url: URL(filePath: "/Scenes/Dusk.metal"))
+
+    #expect(dusk.nameOrPath == "Dusk")
+    #expect(mine.nameOrPath == "/Scenes/Dusk.metal")
+    Settings.remember("sailingBoat", isOn: false, in: dusk)
+    Settings.remember("birds", isOn: false, in: dusk)
+    #expect(Settings.turnedOff(in: dusk) == ["sailingBoat", "birds"])
+    #expect(Settings.turnedOff(in: mine).isEmpty)
+
+    Settings.remember("sailingBoat", isOn: true, in: dusk)
+    #expect(Settings.turnedOff(in: dusk) == ["birds"])
+}

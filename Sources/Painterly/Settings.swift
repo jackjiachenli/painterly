@@ -11,6 +11,20 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "scene") }
     }
 
+    static func turnedOff(in scene: Scene) -> Set<String> {
+        Set(turnedOff[scene.nameOrPath] ?? [])
+    }
+
+    static func remember(_ option: String, isOn: Bool, in scene: Scene) {
+        let others = turnedOff(in: scene).subtracting([option])
+        turnedOff[scene.nameOrPath] = isOn ? Array(others) : others + [option]
+    }
+
+    private static var turnedOff: [String: [String]] {
+        get { UserDefaults.standard.dictionary(forKey: "turnedOff") as? [String: [String]] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "turnedOff") }
+    }
+
     static var size: ArtworkSize {
         get {
             switch UserDefaults.standard.object(forKey: "size") {
