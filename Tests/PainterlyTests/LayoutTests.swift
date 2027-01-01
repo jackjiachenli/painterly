@@ -10,10 +10,13 @@ private let screen = SIMD2(2940, 1912)
     #expect(layout.cellsBeforeArtwork == SIMD2(0, 0))
 }
 
-@Test(arguments: [ArtworkSize.square(points: 200), .square(points: 333), .square(points: 720), .square(points: 5000), .fillScreen])
-func cellsStayTheSameSizeAndCoverTheCanvas(size: ArtworkSize) {
-    let layout = Layout(canvasPixels: screen, size: size, pixelsPerPoint: 2)
-    #expect(abs(layout.pixelsPerCell / 2 / Layout.pointsPerCell - 1) < 0.02)
+@Test(
+    arguments: [
+        ArtworkSize.square(points: 200), .square(points: 333), .square(points: 720), .square(points: 5000), .fillScreen,
+    ], [1.0, 2.0])
+func cellsStayTheSameSizeAndCoverTheCanvas(size: ArtworkSize, pixelsPerPoint: Double) {
+    let layout = Layout(canvasPixels: screen, size: size, pixelsPerPoint: pixelsPerPoint)
+    #expect(abs(layout.pixelsPerCell / pixelsPerPoint / Layout.pointsPerCell - 1) < 0.02)
 
     let gridStart = SIMD2<Double>(layout.artworkOriginPixels) - SIMD2<Double>(layout.cellsBeforeArtwork) * layout.pixelsPerCell
     let gridEnd = gridStart + SIMD2<Double>(layout.grid) * layout.pixelsPerCell

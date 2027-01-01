@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 @testable import Painterly
 
@@ -18,7 +19,11 @@ private func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
 @Test func bundledScenesRender() throws {
     let scenes = try Scene.bundled()
     #expect(!scenes.isEmpty)
-    for scene in scenes { _ = try Snapshot(scene: scene, size: .square(points: 120)).render() }
+    for scene in scenes {
+        let image = try Snapshot(scene: scene, size: .square(points: 120)).render()
+        let colours = Set(stride(from: 0, to: image.height, by: 8).map { pixel(image, image.width / 2, $0) })
+        #expect(colours.count > 1, "\(scene.name) is a single flat colour")
+    }
 }
 
 @Test func squareSitsOnBlackTheRightWayUp() throws {
@@ -44,6 +49,26 @@ private func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
     #expect(error?.localizedDescription.contains("\(broken.url.lastPathComponent):2:") == true)
 }
 
+@Test func snapshotIsSavedAsAPNG() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appending(path: "new folder/scene.png")
+    let scene = try scene("float3 scene(float2 p, constant SceneInput &in) { return float3(1.0, 0.0, 0.2); }")
+    try Snapshot(scene: scene, size: .square(points: 120)).write(to: file)
+
+    let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
+    #expect(CGImageSourceGetType(source) as String? == "public.png")
+    let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    #expect(image.width == 240 && image.height == 240)
+    #expect(pixel(image, 100, 100) == [255, 0, 51])
+}
+
+@Test func fillScreenNeedsAScreenSize() throws {
+    let snapshot = Snapshot(scene: try .named("Dusk"), size: .fillScreen)
+    let error = #expect(throws: Failure.self) { try snapshot.render() }
+    #expect(error?.localizedDescription.contains("--screen") == true)
+}
+
 @Test func commandReadsItsOptions() throws {
     let arguments = ["--scene", "dusk", "--size", "fill", "--screen", "1470x956", "--seconds", "2.5"]
     let command = try SnapshotCommand(arguments: arguments)
@@ -54,10 +79,25 @@ private func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
     #expect(command.output.path.hasSuffix("snapshots/Dusk.png"))
 }
 
+@Test func commandReadsASquareSizeASceneFileAndAnOutput() throws {
+    let command = try SnapshotCommand(arguments: ["--size", "240", "--scene", "mine/Waves.metal", "--output", "out/a.png"])
+    #expect(command.snapshot.size == .square(points: 240))
+    #expect(command.snapshot.scene.name == "Waves")
+    #expect(command.snapshot.scene.url.path.hasSuffix("mine/Waves.metal"))
+    #expect(command.output.path.hasSuffix("out/a.png"))
+}
+
 @Test(arguments: [
-    ["--size"], ["--size", "big"], ["--size", "nan"], ["--screen", "1470"], ["--screen", "x"],
-    ["--scene", "Nowhere"], ["--colour", "red"],
+    (["--size"], "needs a value"),
+    (["--size", "big"], "needs a number"),
+    (["--size", "nan"], "needs a number"),
+    (["--size", "5"], "needs a number"),
+    (["--screen", "1470"], "1470x956"),
+    (["--screen", "x"], "needs a number"),
+    (["--scene", "Nowhere"], "no scene called Nowhere"),
+    (["--colour", "red"], "Unknown option --colour"),
 ])
-func commandRejectsBadOptions(arguments: [String]) {
-    #expect(throws: Failure.self) { try SnapshotCommand(arguments: arguments) }
+func commandExplainsBadOptions(arguments: [String], message: String) {
+    let error = #expect(throws: Failure.self) { try SnapshotCommand(arguments: arguments) }
+    #expect(error?.localizedDescription.contains(message) == true)
 }
