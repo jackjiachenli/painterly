@@ -7,7 +7,16 @@ struct SceneInput {
     float2 extent;  // size of the artwork: (1, 1) for a square, wider for a wide screen
     float2 cellsBeforeArtwork;
     float cellsAlongShortSide;
-    float time;  // seconds
+    uint clock;  // goes round once every 24 hours, using the whole range of a uint
+
+    // Goes from 0 to 1 every so many seconds, or from 1 to 0 if seconds is negative.
+    // The period is adjusted to fit a whole number of times into 24 hours, so that
+    // nothing jumps when the clock goes round. Keep it well under 24 hours.
+    float loop(float seconds) constant {
+        int timesPerDay = int(round(86400.0 / seconds));
+        // Overflow is harmless here: it only drops whole turns.
+        return float(clock * uint(timesPerDay)) / 4294967296.0;
+    }
 };
 
 // The artwork is a grid of cells with one brushstroke in the middle of each.

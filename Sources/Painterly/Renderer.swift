@@ -38,7 +38,7 @@ final class Renderer {
             extent: layout.extent,
             cellsBeforeArtwork: SIMD2<Float>(layout.cellsBeforeArtwork),
             cellsAlongShortSide: Float(layout.cellsAlongShortSide),
-            time: Float(seconds))
+            clock: clock(at: seconds))
         pass(to: [cells.colours, cells.shapes], using: commands) { encoder in
             encoder.setRenderPipelineState(scenePipeline)
             encoder.setFragmentBytes(&input, length: MemoryLayout<SceneInput>.stride, index: 0)
@@ -96,13 +96,19 @@ final class Renderer {
     }
 }
 
+/// A Float would get too coarse for smooth motion after a few days, so scenes get a whole
+/// number that goes round once every 24 hours.
+private func clock(at seconds: Double) -> UInt32 {
+    UInt32(truncatingIfNeeded: Int64(seconds / 86400 * 0x1p32))
+}
+
 // These two must match the structs of the same name in Shaders.
 
 private struct SceneInput {
     var extent: SIMD2<Float>
     var cellsBeforeArtwork: SIMD2<Float>
     var cellsAlongShortSide: Float
-    var time: Float
+    var clock: UInt32
 }
 
 private struct CanvasInput {

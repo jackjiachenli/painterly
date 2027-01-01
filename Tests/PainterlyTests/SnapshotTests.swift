@@ -85,10 +85,38 @@ private func drawnCell(_ stroke: String) throws -> [String] {
     #expect(try gap(1.0) / gap(0.25) > 5)
 }
 
-@Test func scenesSeeTheTime() throws {
-    let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(in.time / 10.0)}; }")
-    let image = try Snapshot(scene: scene, size: .square(points: 120), seconds: 10).render()
-    #expect(pixel(image, 52, 52) == [255, 255, 255])
+@Test func loopsGoRoundInTheTimeAsked() throws {
+    func isTrue(_ condition: String, at seconds: Double) throws -> Bool {
+        let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(\(condition))}; }")
+        return try pixel(Snapshot(scene: scene, size: .square(points: 120), seconds: seconds).render(), 52, 52)[0] == 255
+    }
+    #expect(try isTrue("abs(in.loop(10.0) - 0.2) < 0.0001", at: 2))
+    #expect(try isTrue("abs(in.loop(-10.0) - 0.8) < 0.0001", at: 2))
+    #expect(try isTrue("abs(in.loop(10.0) - 0.2) < 0.0001", at: 12))
+
+    // Twice a day is the nearest whole number of times for 50,000 seconds.
+    #expect(try isTrue("abs(in.loop(50000.0) - 0.5) < 0.0001", at: 21600))
+
+    let lateOnDay30 = 30.0 * 86400 + 80000
+    for seconds in stride(from: lateOnDay30, to: lateOnDay30 + 500, by: 50) {
+        #expect(try isTrue("abs(in.loop(1.0) - 0.2) < 0.0001", at: seconds + 0.2))
+    }
+}
+
+@Test func bundledScenesDoNotJumpWhenTheClockGoesRound() throws {
+    for scene in try Scene.bundled() {
+        func change(from start: Double, to end: Double) throws -> Int {
+            let frames = try [start, end].map {
+                try Snapshot(scene: scene, size: .square(points: 240), seconds: $0).render().dataProvider!.data! as Data
+            }
+            return zip(frames[0], frames[1]).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        }
+        let day = 86400.0
+        let usual = try change(from: 1000, to: 1000 + 1.0 / 60)
+        #expect(usual > 0)
+        #expect(try change(from: day - 1.0 / 120, to: day + 1.0 / 120) < 2 * usual, "\(scene.name) jumps")
+        #expect(try change(from: 1000, to: 1000 + day) < usual / 10, "\(scene.name) doesn't repeat")
+    }
 }
 
 @Test func compileErrorsPointAtTheSceneFile() throws {
