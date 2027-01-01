@@ -31,3 +31,17 @@ private let artwork = CGRect(x: 495, y: 238, width: 480, height: 480)
     #expect(Coverage.isCovered(artwork, by: [artwork.offsetBy(dx: 24, dy: 0)]))
     #expect(!Coverage.isCovered(artwork, by: [artwork.offsetBy(dx: 25, dy: 0)]))
 }
+
+@Test func onlyOrdinaryWindowsCount() {
+    func window(level: CGWindowLevel, alpha: Double = 1) -> [CFString: Any] {
+        [kCGWindowLayer: level, kCGWindowAlpha: alpha, kCGWindowBounds: artwork.dictionaryRepresentation]
+    }
+    let dockOverlayWhileShowingTheDesktop = window(level: 18)
+    let normal = window(level: 0)
+    let floating = window(level: 3)
+    let dialog = window(level: 8)
+
+    #expect(Coverage.ordinaryWindows(in: [dockOverlayWhileShowingTheDesktop]).isEmpty)
+    #expect(Coverage.ordinaryWindows(in: [window(level: 0, alpha: 0.5)]).isEmpty)
+    #expect(Coverage.ordinaryWindows(in: [normal, floating, dialog]) == [artwork, artwork, artwork])
+}

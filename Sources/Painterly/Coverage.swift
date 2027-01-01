@@ -15,20 +15,23 @@ enum Coverage {
     /// The frames of other apps' windows, measured from the top left of the main screen.
     ///
     /// macOS can tell a window when it's covered, but always says so for windows at desktop level.
-    /// This list doesn't say which parts of a window are see-through, so they count as solid. System
-    /// overlays such as the Dock's are see-through and can span the screen, so windows from
-    /// the Dock's level up don't count at all.
-    static func ordinaryWindows() -> [CGRect] {
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[CFString: Any]] ?? []
-        let levels = CGWindowLevelForKey(.normalWindow)..<CGWindowLevelForKey(.dockWindow)
-        return windows.compactMap { window in
+    /// This list doesn't say which parts of a window are see-through, so they count as solid. While
+    /// showing the desktop, the Dock adds a see-through window over the whole screen. It sits
+    /// above the level of dialogs, so nothing above that counts.
+    static func ordinaryWindows(in list: [[CFString: Any]] = windowsOnScreen()) -> [CGRect] {
+        let levels = CGWindowLevelForKey(.normalWindow)...CGWindowLevelForKey(.modalPanelWindow)
+        return list.compactMap { window in
             guard let level = window[kCGWindowLayer] as? CGWindowLevel, levels.contains(level),
                 let alpha = window[kCGWindowAlpha] as? Double, alpha > 0.9,
                 let bounds = window[kCGWindowBounds] as? NSDictionary
             else { return nil }
             return CGRect(dictionaryRepresentation: bounds)
         }
+    }
+
+    private static func windowsOnScreen() -> [[CFString: Any]] {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        return CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[CFString: Any]] ?? []
     }
 }
 
