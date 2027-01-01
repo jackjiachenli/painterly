@@ -18,7 +18,7 @@ scripts/package.sh
 open build/Painterly.app
 ```
 
-It covers your desktop picture until you quit, and doesn't change your wallpaper setting. Pause or quit it from the paintbrush in the menu bar. It stops drawing by itself while other windows cover the artwork, and while the screen is asleep or locked. Choose 60, 30 or 15 frames a second under Frame Rate. Low Power Mode always uses 15. While developing, `swift run Painterly` starts it without packaging, and Control-C stops it.
+It covers your desktop picture until you quit, and doesn't change your wallpaper setting. Pause or quit it from the paintbrush in the menu bar. It stops drawing by itself while other windows cover the artwork, and while the screen is asleep or locked. Choose how big the artwork is under Size, or drag the slider there for anything in between. Choose 60, 30 or 15 frames a second under Frame Rate. Low Power Mode always uses 15. While developing, `swift run Painterly` starts it without packaging, and Control-C stops it.
 
 You can also save a single frame as a PNG:
 

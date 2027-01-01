@@ -5,4 +5,20 @@ enum Settings {
         get { FrameRate(rawValue: UserDefaults.standard.integer(forKey: "frameRate")) ?? .high }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "frameRate") }
     }
+
+    static var size: ArtworkSize {
+        get {
+            switch UserDefaults.standard.object(forKey: "size") {
+            case "fill" as String: .fillScreen
+            case let points as Double where points >= ArtworkSize.smallestSide: .square(points: points)
+            default: .medium
+            }
+        }
+        set {
+            switch newValue {
+            case .square(let points): UserDefaults.standard.set(points, forKey: "size")
+            case .fillScreen: UserDefaults.standard.set("fill", forKey: "size")
+            }
+        }
+    }
 }

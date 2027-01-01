@@ -5,6 +5,8 @@ final class StatusMenu: NSObject {
     private let wallpaper: Wallpaper
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let pauseItem = NSMenuItem(title: "Pause", action: #selector(togglePause), keyEquivalent: "")
+    private let sizeMenu = NSMenu()
+    private let sizeSlider = NSSlider()
     private let frameRateMenu = NSMenu()
 
     init(wallpaper: Wallpaper) {
@@ -12,6 +14,7 @@ final class StatusMenu: NSObject {
         super.init()
         statusItem.button?.image = NSImage(systemSymbolName: "paintbrush.pointed", accessibilityDescription: "Painterly")
 
+        fillSizeMenu()
         for rate in FrameRate.allCases.reversed() {
             let item = NSMenuItem(title: "\(rate.rawValue) fps", action: #selector(chooseFrameRate), keyEquivalent: "")
             item.target = self
@@ -23,11 +26,62 @@ final class StatusMenu: NSObject {
         let menu = NSMenu()
         pauseItem.target = self
         menu.addItem(pauseItem)
+        menu.addItem(withTitle: "Size", action: nil, keyEquivalent: "").submenu = sizeMenu
         let frameRateItem = menu.addItem(withTitle: "Frame Rate", action: nil, keyEquivalent: "")
         frameRateItem.submenu = frameRateMenu
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Painterly", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         statusItem.menu = menu
+    }
+
+    private func fillSizeMenu() {
+        let sizes: [(String, ArtworkSize)] = [
+            ("Small", .small), ("Medium", .medium), ("Large", .large), ("Fill Screen", .fillScreen),
+        ]
+        // A menu only leaves room for ticks while something is ticked. Without this, the titles
+        // would jump sideways each time the slider passes one of these sizes.
+        let blankTick = NSImage(size: NSImage(named: NSImage.menuOnStateTemplateName)!.size)
+        for (title, size) in sizes {
+            let item = sizeMenu.addItem(withTitle: title, action: #selector(chooseSize), keyEquivalent: "")
+            item.target = self
+            item.representedObject = size
+            item.offStateImage = blankTick
+        }
+
+        sizeSlider.target = self
+        sizeSlider.action = #selector(slideSize)
+        sizeSlider.setAccessibilityLabel("Size")
+        sizeSlider.frame = CGRect(x: 14, y: 4, width: 172, height: 24)
+        sizeSlider.autoresizingMask = .width
+        let sliderItem = NSMenuItem()
+        sliderItem.view = NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 32))
+        sliderItem.view?.autoresizingMask = .width
+        sliderItem.view?.addSubview(sizeSlider)
+        sizeMenu.addItem(.separator())
+        sizeMenu.addItem(sliderItem)
+        sizeMenu.delegate = self
+    }
+
+    @objc private func chooseSize(_ item: NSMenuItem) {
+        guard let size = item.representedObject as? ArtworkSize else { return }
+        setSize(size)
+    }
+
+    @objc private func slideSize(_ slider: NSSlider) {
+        setSize(.squareWithEvenCells(upTo: slider.doubleValue))
+    }
+
+    private func setSize(_ size: ArtworkSize) {
+        guard size != wallpaper.size else { return }
+        wallpaper.size = size
+        Settings.size = size
+        showSize()
+    }
+
+    private func showSize() {
+        for item in sizeMenu.items {
+            item.state = item.representedObject as? ArtworkSize == wallpaper.size ? .on : .off
+        }
     }
 
     @objc private func chooseFrameRate(_ item: NSMenuItem) {
@@ -46,5 +100,18 @@ final class StatusMenu: NSObject {
     @objc private func togglePause() {
         wallpaper.isPaused.toggle()
         pauseItem.title = wallpaper.isPaused ? "Resume" : "Pause"
+    }
+}
+
+extension StatusMenu: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let shortSides = NSScreen.screens.map { min($0.frame.width, $0.frame.height) }
+        sizeSlider.minValue = ArtworkSize.smallestSide
+        sizeSlider.maxValue = shortSides.max() ?? ArtworkSize.smallestSide
+        switch wallpaper.size {
+        case .square(let points): sizeSlider.doubleValue = points
+        case .fillScreen: sizeSlider.doubleValue = sizeSlider.maxValue
+        }
+        showSize()
     }
 }

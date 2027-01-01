@@ -32,8 +32,9 @@ final class WallpaperView: NSView {
     private let metalLayer = CAMetalLayer()
     private let commandQueue: MTLCommandQueue
     private let renderer: Renderer
-    private let layout: Layout
+    private var layout: Layout
     private let sceneTime: (CFTimeInterval) -> Double
+    private let canvas: SIMD2<Int>
     private var displayLink: CADisplayLink?
 
     init(
@@ -45,10 +46,11 @@ final class WallpaperView: NSView {
         }
         self.commandQueue = commandQueue
         self.sceneTime = sceneTime
+        self.size = size
         renderer = try Renderer(device: device, scene: scene, canvasFormat: Self.pixelFormat)
 
         let scale = screen.backingScaleFactor
-        let canvas = SIMD2(Int(screen.frame.width * scale), Int(screen.frame.height * scale))
+        canvas = SIMD2(Int(screen.frame.width * scale), Int(screen.frame.height * scale))
         layout = Layout(canvasPixels: canvas, size: size, pixelsPerPoint: scale)
         super.init(frame: CGRect(origin: .zero, size: screen.frame.size))
 
@@ -70,6 +72,13 @@ final class WallpaperView: NSView {
         return CGRect(
             x: CGFloat(layout.artworkOriginPixels.x) / scale, y: CGFloat(layout.artworkOriginPixels.y) / scale,
             width: CGFloat(layout.artworkPixels.x) / scale, height: CGFloat(layout.artworkPixels.y) / scale)
+    }
+
+    var size: ArtworkSize {
+        didSet {
+            layout = Layout(canvasPixels: canvas, size: size, pixelsPerPoint: metalLayer.contentsScale)
+            if frameRate == nil { draw(at: CACurrentMediaTime()) }
+        }
     }
 
     var frameRate: FrameRate? {

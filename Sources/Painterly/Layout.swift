@@ -3,6 +3,19 @@ import simd
 enum ArtworkSize: Equatable {
     case square(points: Double)
     case fillScreen
+
+    static let small = square(points: 320)
+    static let medium = square(points: 480)
+    static let large = square(points: 720)
+
+    static let smallestSide = 200.0
+
+    /// Squares grow from the middle of the screen, so adding one cell would move them all by half
+    /// a cell. Adding two at a time keeps every stroke where it is.
+    static func squareWithEvenCells(upTo points: Double) -> ArtworkSize {
+        let step = 2 * Layout.pointsPerCell
+        return .square(points: (points / step).rounded(.down) * step)
+    }
 }
 
 struct Layout {

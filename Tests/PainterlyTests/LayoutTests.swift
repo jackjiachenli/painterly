@@ -35,3 +35,17 @@ func cellsStayTheSameSizeAndCoverTheCanvas(size: ArtworkSize, pixelsPerPoint: Do
     #expect(layout.artworkOriginPixels == SIMD2(0, 0))
     #expect(abs(layout.extent.x - 2940.0 / 1912.0) < 1e-6 && layout.extent.y == 1)
 }
+
+@Test(arguments: [1.0, 2.0])
+func cellsStayPutOnScreenWhileTheSliderMoves(pixelsPerPoint: Double) {
+    let canvas = SIMD2(Int(1470 * pixelsPerPoint), Int(956 * pixelsPerPoint))
+    let pixelsPerCell = Int(Layout.pointsPerCell * pixelsPerPoint)
+    func gridOffset(_ size: ArtworkSize) -> SIMD2<Int> {
+        let layout = Layout(canvasPixels: canvas, size: size, pixelsPerPoint: pixelsPerPoint)
+        #expect(layout.pixelsPerCell == Double(pixelsPerCell))
+        return layout.artworkOriginPixels % pixelsPerCell
+    }
+    for points in stride(from: ArtworkSize.smallestSide, through: 956, by: 0.7) {
+        #expect(gridOffset(.squareWithEvenCells(upTo: points)) == gridOffset(.medium))
+    }
+}

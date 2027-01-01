@@ -18,6 +18,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         wallpaper.frameRate = Settings.frameRate
+        wallpaper.size = Settings.size
         statusMenu = StatusMenu(wallpaper: wallpaper)
         wallpaper.followLowPowerMode()
         coverScreens()

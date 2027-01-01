@@ -31,6 +31,15 @@ final class Wallpaper {
         set { update { $0.frameRate = newValue } }
     }
 
+    var size = ArtworkSize.medium {
+        didSet {
+            for window in windows {
+                window.artwork.size = size
+            }
+            checkCoverage()
+        }
+    }
+
     func coverScreens() throws {
         // macOS also reports changes that don't matter here, such as the Dock moving.
         let shapes = NSScreen.screens.map { ScreenShape(frame: $0.frame, scale: $0.backingScaleFactor) }
@@ -42,7 +51,7 @@ final class Wallpaper {
         }
         windows = try NSScreen.screens.map { screen in
             let artwork = try WallpaperView(
-                screen: screen, device: device, scene: scene, size: .square(points: 480),
+                screen: screen, device: device, scene: scene, size: size,
                 sceneTime: { [unowned self] in playback.seconds(at: $0) })
             return WallpaperWindow(screen: screen, artwork: artwork)
         }

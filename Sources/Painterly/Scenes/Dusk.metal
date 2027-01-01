@@ -77,7 +77,9 @@ Stroke scene(float2 p, constant SceneInput &in) {
     Stroke stroke = p.y < horizon ? sky(p, sun, horizon, in) : water(p, sun, horizon, in);
 
     // Small differences between neighbouring strokes make the grid less obvious.
-    float variation = random(floor(p * in.cellsAlongShortSide)) - 0.5;
+    // Counting cells from the middle keeps the pattern still while the artwork is resized.
+    float2 middleCell = floor(in.extent * in.cellsAlongShortSide * 0.5);
+    float variation = random(floor(p * in.cellsAlongShortSide) - middleCell) - 0.5;
     stroke.colour *= 1.0 + 0.2 * variation;
     stroke.length += 0.1 * variation;
     stroke.angle += 0.25 * variation;
