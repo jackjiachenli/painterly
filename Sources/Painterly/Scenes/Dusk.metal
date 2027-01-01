@@ -26,6 +26,56 @@ static float drift(float speed, constant SceneInput &in) {
     return noisePeriod * in.loop(noisePeriod / speed);
 }
 
+struct Boat {
+    float2 position;  // the foot of the mast, level with the water
+    float lean;  // radians clockwise
+};
+
+constant float boatHeight = 0.17;
+
+static Boat sailingBoat(constant SceneInput &in) {
+    const float speed = 0.004;
+    const float margin = 0.1;
+    float journey = in.extent.x + 2.0 * margin;
+    // Starts a third of the way across, so there's a boat to see straight away.
+    float travelled = fract(0.33 + in.loop(journey / speed));
+
+    Boat boat;
+    boat.position = float2(journey * travelled - margin, 0.63 + 0.0015 * sin(2.0 * M_PI_F * in.loop(5.0)));
+    boat.lean = 0.05 + 0.03 * sin(2.0 * M_PI_F * in.loop(7.0));
+    return boat;
+}
+
+// Positive on the left when facing from start to end, with y going up.
+static float distanceLeftOf(float2 start, float2 end, float2 p) {
+    float2 along = normalize(end - start);
+    return along.x * (p.y - start.y) - along.y * (p.x - start.x);
+}
+
+struct Paint {
+    float3 colour;
+    float opacity;
+};
+
+static Paint boatPaint(float2 p, Boat boat, float edgeWidth) {
+    // From here on, y goes up and the mast is one unit tall.
+    float2 q = (p - boat.position) / boatHeight;
+    q = float2(q.x * cos(boat.lean) + q.y * sin(boat.lean), q.x * sin(boat.lean) - q.y * cos(boat.lean));
+
+    float billow = 0.06 * sin(M_PI_F * saturate(q.y));
+    float mainsail = min3(0.04 - q.x, q.y - 0.06, distanceLeftOf(float2(0.02, 1.0), float2(-0.38, 0.06), q) + billow);
+    float jib = min3(q.x, q.y - 0.06, distanceLeftOf(float2(0.38, 0.06), float2(0.0, 0.86), q) + 0.5 * billow);
+    float deck = 0.08 + 0.3 * min(q.x * q.x, 0.15);
+    float hull = min3(deck - q.y, q.x + 0.33 + 0.3 * q.y, 0.27 + 1.3 * q.y - q.x);
+
+    float3 inShape = saturate(0.5 + float3(mainsail, jib, hull) * boatHeight / edgeWidth);
+    Paint paint;
+    paint.colour = mix(float3(0.3, 0.1, 0.09), float3(0.44, 0.17, 0.11), inShape.y);
+    paint.colour = mix(paint.colour, float3(0.05, 0.025, 0.04), inShape.z);
+    paint.opacity = max3(inShape.x, inShape.y, inShape.z);
+    return paint;
+}
+
 static Stroke sky(float2 p, float2 sun, float horizon, constant SceneInput &in) {
     float height = (horizon - p.y) / horizon;
     float distance = length(p - sun);
@@ -49,7 +99,7 @@ static Stroke sky(float2 p, float2 sun, float horizon, constant SceneInput &in) 
     return stroke;
 }
 
-static Stroke water(float2 p, float2 sun, float horizon, constant SceneInput &in) {
+static Stroke water(float2 p, float2 sun, float horizon, Boat boat, constant SceneInput &in) {
     float depth = (p.y - horizon) / (1.0 - horizon);
     // Waves are packed closer together towards the horizon.
     float2 wave = float2(p.x * 7.0, 30.0 * pow(depth, 0.6));
@@ -61,12 +111,21 @@ static Stroke water(float2 p, float2 sun, float horizon, constant SceneInput &in
     colour *= 0.5 + 1.1 * swell;
     float acrossPath = (p.x - sun.x) / (0.05 + 0.13 * depth);
     float glint = smoothstep(0.48, 0.6, swell) * exp(-acrossPath * acrossPath);
+
+    float below = max(p.y - boat.position.y, 0.0);
+    float2 mirrored = float2(p.x + 0.9 * (swell - 0.5) * below, boat.position.y - below);
+    Paint reflection = boatPaint(mirrored, boat, 1.0 / in.cellsAlongShortSide + 0.15 * below);
+    float broken = smoothstep(0.45, 0.6, swell) * smoothstep(0.0, 0.05, below);
+    float reflected = below > 0.0 ? 0.9 * reflection.opacity * (1.0 - broken) : 0.0;
+    glint *= 1.0 - reflected;
+
     colour = mix(colour, float3(1.0, 0.72, 0.38), glint);
+    colour = mix(colour, 0.8 * reflection.colour, reflected);
 
     Stroke stroke;
     stroke.colour = colour;
     stroke.length = 0.95;
-    stroke.thickness = mix(0.3 + 0.2 * swell, 0.8, glint);
+    stroke.thickness = mix(mix(0.3 + 0.2 * swell, 0.65, reflected), 0.8, glint);
     stroke.angle = 0.9 * (swell - 0.5);
     return stroke;
 }
@@ -74,7 +133,14 @@ static Stroke water(float2 p, float2 sun, float horizon, constant SceneInput &in
 Stroke scene(float2 p, constant SceneInput &in) {
     const float horizon = 0.6;
     float2 sun = float2(in.extent.x * 0.5, 0.42);
-    Stroke stroke = p.y < horizon ? sky(p, sun, horizon, in) : water(p, sun, horizon, in);
+    Boat boat = sailingBoat(in);
+    Stroke stroke = p.y < horizon ? sky(p, sun, horizon, in) : water(p, sun, horizon, boat, in);
+
+    if (p.y < boat.position.y) {
+        Paint paint = boatPaint(p, boat, 1.0 / in.cellsAlongShortSide);
+        stroke.colour = mix(stroke.colour, paint.colour, paint.opacity);
+        stroke.thickness = mix(stroke.thickness, 0.75, paint.opacity);
+    }
 
     // Small differences between neighbouring strokes make the grid less obvious.
     // Counting cells from the middle keeps the pattern still while the artwork is resized.
