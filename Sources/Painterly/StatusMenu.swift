@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 @MainActor
 final class StatusMenu: NSObject {
@@ -9,6 +10,7 @@ final class StatusMenu: NSObject {
     private let sizeMenu = NSMenu()
     private let sizeSlider = NSSlider()
     private let frameRateMenu = NSMenu()
+    private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleOpenAtLogin), keyEquivalent: "")
 
     init(wallpaper: Wallpaper) {
         self.wallpaper = wallpaper
@@ -26,6 +28,7 @@ final class StatusMenu: NSObject {
         showFrameRate()
 
         let menu = NSMenu()
+        menu.delegate = self
         pauseItem.target = self
         menu.addItem(pauseItem)
         menu.addItem(withTitle: "Scene", action: nil, keyEquivalent: "").submenu = sceneMenu
@@ -33,6 +36,10 @@ final class StatusMenu: NSObject {
         let frameRateItem = menu.addItem(withTitle: "Frame Rate", action: nil, keyEquivalent: "")
         frameRateItem.submenu = frameRateMenu
         menu.addItem(.separator())
+        loginItem.target = self
+        // Only an app can open at login, and `swift run` starts a bare program.
+        loginItem.isHidden = Bundle.main.bundleIdentifier == nil
+        menu.addItem(loginItem)
         menu.addItem(withTitle: "Quit Painterly", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         statusItem.menu = menu
     }
@@ -159,14 +166,31 @@ final class StatusMenu: NSObject {
         wallpaper.isPaused.toggle()
         pauseItem.title = wallpaper.isPaused ? "Resume" : "Pause"
     }
+
+    @objc private func toggleOpenAtLogin() {
+        let service = SMAppService.mainApp
+        do {
+            switch service.status {
+            case .enabled: try service.unregister()
+            // Once it's been turned off in System Settings, it can only be turned back on there.
+            case .requiresApproval: SMAppService.openSystemSettingsLoginItems()
+            default: try service.register()
+            }
+        } catch {
+            NSApp.activate()
+            NSAlert(error: error).runModal()
+        }
+    }
 }
 
 extension StatusMenu: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu === sceneMenu {
             fillSceneMenu()
-        } else {
+        } else if menu === sizeMenu {
             updateSizeMenu()
+        } else {
+            loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
         }
     }
 
