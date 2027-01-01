@@ -1,0 +1,34 @@
+import Testing
+@testable import Painterly
+
+private let screen = SIMD2(2940, 1912)
+
+@Test func squareDividesIntoWholeCells() {
+    let layout = Layout(canvasPixels: SIMD2(960, 960), size: .square(points: 480), pixelsPerPoint: 2)
+    #expect(layout.grid == SIMD2(120, 120))
+    #expect(layout.pixelsPerCell == 8)
+    #expect(layout.cellsBeforeArtwork == SIMD2(0, 0))
+}
+
+@Test(arguments: [ArtworkSize.square(points: 200), .square(points: 333), .square(points: 720), .square(points: 5000), .fillScreen])
+func cellsStayTheSameSizeAndCoverTheCanvas(size: ArtworkSize) {
+    let layout = Layout(canvasPixels: screen, size: size, pixelsPerPoint: 2)
+    #expect(abs(layout.pixelsPerCell / 2 / Layout.pointsPerCell - 1) < 0.02)
+
+    let gridStart = SIMD2<Double>(layout.artworkOriginPixels) - SIMD2<Double>(layout.cellsBeforeArtwork) * layout.pixelsPerCell
+    let gridEnd = gridStart + SIMD2<Double>(layout.grid) * layout.pixelsPerCell
+    #expect(gridStart.x <= 0 && gridStart.y <= 0)
+    #expect(gridEnd.x >= Double(screen.x) && gridEnd.y >= Double(screen.y))
+}
+
+@Test func squareIsCentredAndFitsTheScreen() {
+    let layout = Layout(canvasPixels: screen, size: .square(points: 480), pixelsPerPoint: 2)
+    #expect(layout.artworkOriginPixels == SIMD2(990, 476))
+    #expect(Layout(canvasPixels: screen, size: .square(points: 5000), pixelsPerPoint: 2).artworkPixels == SIMD2(1912, 1912))
+}
+
+@Test func fillScreenUsesTheScreensShape() {
+    let layout = Layout(canvasPixels: screen, size: .fillScreen, pixelsPerPoint: 2)
+    #expect(layout.artworkOriginPixels == SIMD2(0, 0))
+    #expect(abs(layout.extent.x - 2940.0 / 1912.0) < 1e-6 && layout.extent.y == 1)
+}

@@ -6,7 +6,8 @@ let package = Package(
     name: "Painterly",
     platforms: [.macOS(.v15)],
     targets: [
-        .executableTarget(name: "Painterly"),
+        // Copied, not processed, so the shaders stay as source and compile at runtime.
+        .executableTarget(name: "Painterly", resources: [.copy("Scenes"), .copy("Shaders")]),
         .testTarget(name: "PainterlyTests", dependencies: ["Painterly"]),
     ],
     swiftLanguageModes: [.v6]
