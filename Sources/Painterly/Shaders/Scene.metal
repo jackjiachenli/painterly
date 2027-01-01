@@ -69,10 +69,12 @@ struct Stroke {
     float thickness = 0.5;  // 0 to 1, the same scale as length
     float angle = 0.0;  // radians clockwise from horizontal
     float squareness = 0.0;  // 0 is an oval, 1 is a rectangle
+    bool canLeave = false;  // true to show it on the black around the artwork too, if the scene uses in.pond
 };
 
 // Each scene file defines this. It returns the stroke for the cell centred on p, where
 // (0, 0) is the top left of the artwork and the shorter side is one unit long.
+// If the scene uses in.pond, p can be outside the artwork too.
 Stroke scene(float2 p, constant SceneInput &in);
 
 vertex float4 fullScreenTriangle(uint id [[vertex_id]]) {
@@ -86,9 +88,12 @@ struct CellOutput {
 
 fragment CellOutput sceneFragment(float4 position [[position]], constant SceneInput &in [[buffer(0)]]) {
     float2 p = (position.xy - in.cellsBeforeArtwork) / in.cellsAlongShortSide;
-    if (any(p < 0.0) || any(p > in.extent)) return {float4(0.0), float4(0.0)};
+    bool isOutside = any(p < 0.0) || any(p > in.extent);
+    if (isOutside && in.pond.koiCount == 0) return {float4(0.0), float4(0.0)};
 
     Stroke stroke = scene(p, in);
+    bool isBlack = all(stroke.colour < 0.002);
+    if (isOutside && (isBlack || !stroke.canLeave)) return {float4(0.0), float4(0.0)};
     // A stroke looks the same after half a turn, so the angle fits in 0 to 1.
     float halfTurns = fract(stroke.angle / M_PI_F);
     return {float4(stroke.colour, 1.0), float4(stroke.length, stroke.thickness, halfTurns, stroke.squareness)};

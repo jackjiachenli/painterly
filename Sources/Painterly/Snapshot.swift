@@ -41,7 +41,7 @@ struct Snapshot {
         else { throw Failure("Not enough graphics memory for the image.") }
 
         let renderer = Renderer(device: device, scene: compiled)
-        renderer.movePond(in: layout.extent, to: seconds, catchingUp: Self.longestSwim)
+        renderer.movePond(in: layout, to: seconds, catchingUp: Self.longestSwim)
         renderer.draw(layout, seconds: seconds, hour: hour, to: target, using: commands)
         let blit = commands.makeBlitCommandEncoder()!
         blit.copy(

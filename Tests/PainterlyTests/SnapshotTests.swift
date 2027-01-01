@@ -34,6 +34,25 @@ func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
     #expect(pixel(image, 1950, 1436) == [0, 0, 0])
 }
 
+@Test func onlyStrokesThatCanLeaveShowOnTheBlack() throws {
+    func colours(canLeave: Bool, usesPond: Bool = true) throws -> [[UInt8]] {
+        let scene = try scene("""
+            Stroke scene(float2 p, constant SceneInput &in) {
+                Stroke stroke{float3(1.0, 0.0, 0.0), 1.0, 1.0, 0.0, 1.0};
+                stroke.canLeave = \(canLeave);
+                \(usesPond ? "if (in.pond.koiCount == 0) stroke.colour = 0.0;" : "")
+                return stroke;
+            }
+            """)
+        let image = try Snapshot(scene: scene, size: .square(points: 480), screen: SIMD2(1470, 956)).render()
+        return [pixel(image, 400, 400), pixel(image, 1470, 956)]
+    }
+    let black: [UInt8] = [0, 0, 0], red: [UInt8] = [255, 0, 0]
+    #expect(try colours(canLeave: true) == [red, red])
+    #expect(try colours(canLeave: false) == [black, red])
+    #expect(try colours(canLeave: true, usesPond: false) == [black, red])
+}
+
 private func drawnCell(_ stroke: String) throws -> [String] {
     let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(1.0), \(stroke)}; }")
     let image = try Snapshot(scene: scene, size: .square(points: 480)).render()
@@ -200,6 +219,31 @@ func commandExplainsBadOptions(arguments: [String], message: String) {
     }
 }
 
+@Test(arguments: [(20.0, 0), (25.5, 1), (29, 3), (33, 2)])
+func fishOnTheBlackAreDrawnAndCountAsMoving(seconds: Double, fishOut: Int) throws {
+    let screen = SIMD2(1470, 956)
+    let layout = Layout(canvasPixels: screen &* 2, size: .medium, pixelsPerPoint: 2)
+    var pond = Pond(extent: layout.extent, seed: 1)
+    pond.margin = layout.margin
+    pond.advance(to: seconds)
+    let areas = layout.movingAreas(with: pond)
+    #expect(areas.count == 1 + fishOut)
+
+    let image = try Snapshot(scene: .named("Koi Pond"), size: .medium, screen: screen, seconds: seconds).render()
+    let bytes = [UInt8](image.dataProvider!.data! as Data)
+    var painted: [CGPoint] = []
+    // Cells are 8 pixels across, so this reads the middle of each one.
+    for y in stride(from: 0, to: image.height, by: 8) {
+        for x in stride(from: 2, to: image.width, by: 8) {
+            let start = y * image.bytesPerRow + x * 4
+            let place = CGPoint(x: x, y: y)
+            if bytes[start..<start + 3].max()! > 4 && !areas[0].contains(place) { painted.append(place) }
+        }
+    }
+    #expect(painted.isEmpty == (fishOut == 0))
+    #expect(painted.allSatisfy { place in areas.contains { $0.contains(place) } })
+}
+
 @Test func theFishStayWhereTheyAreWhenAnOptionChanges() throws {
     let source = """
         constant bool lilies [[function_constant(0)]];
@@ -208,15 +252,16 @@ func commandExplainsBadOptions(arguments: [String], message: String) {
     let device = try Renderer.defaultDevice()
     let compiled = try CompiledScene(scene(source), turnedOff: [], device: device, canvasFormat: .rgba8Unorm)
     let renderer = Renderer(device: device, scene: compiled)
-    renderer.movePond(in: SIMD2(1, 1), to: 10, catchingUp: 60)
+    let layout = Layout(canvasPixels: SIMD2(960, 960), size: .medium, pixelsPerPoint: 2)
+    renderer.movePond(in: layout, to: 10, catchingUp: 60)
     let before = try #require(renderer.pond).koi.map { $0.spine[0].position }
     renderer.scene = try compiled.turning(compiled.options[0], on: false)
-    renderer.movePond(in: SIMD2(1, 1), to: 10.1, catchingUp: 0.25)
+    renderer.movePond(in: layout, to: 10.1, catchingUp: 0.25)
     for (koi, before) in zip(try #require(renderer.pond).koi, before) {
         #expect(distance(koi.spine[0].position, before) < 0.03)
     }
 
     renderer.scene = try CompiledScene(.named("Dusk"), turnedOff: [], device: device, canvasFormat: .rgba8Unorm)
-    renderer.movePond(in: SIMD2(1, 1), to: 11, catchingUp: 60)
+    renderer.movePond(in: layout, to: 11, catchingUp: 60)
     #expect(renderer.pond == nil)
 }

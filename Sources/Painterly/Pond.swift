@@ -5,6 +5,8 @@ struct Pond {
     private static let lengths: [Float] = [0.25, 0.185, 0.15, 0.195, 0.16]
 
     let extent: SIMD2<Float>
+    /// How far past each bank the fish can swim, in the same units as the extent.
+    var margin = SIMD2<Float>()
     private(set) var koi: [Koi] = []
     private(set) var ripples: Ripples
     private var random: SeededRandom
@@ -45,7 +47,7 @@ struct Pond {
         for i in koi.indices {
             var others = neighbours
             others.remove(at: i)
-            let splash = koi[i].swim(for: seconds, in: extent, among: others, using: &random)
+            let splash = koi[i].swim(for: seconds, in: extent, margin: margin, among: others, using: &random)
             // The whole pond shares one timer, or several fish would splash at once.
             if let splash, untilNextSplash <= 0 {
                 ripples.splash(at: splash.position, strength: splash.strength)

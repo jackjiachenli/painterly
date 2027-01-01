@@ -4,6 +4,10 @@ enum Coverage {
     /// Tiled windows often leave a thin gap over the artwork. It isn't worth animating for that.
     static let smallestVisibleShare = 0.05
 
+    static func areCovered(_ areas: [CGRect], by windows: [CGRect]) -> Bool {
+        areas.allSatisfy { isCovered($0, by: windows) }
+    }
+
     static func isCovered(_ area: CGRect, by windows: [CGRect]) -> Bool {
         let visible = windows.reduce([area]) { pieces, window in
             pieces.flatMap { $0.subtracting(window) }

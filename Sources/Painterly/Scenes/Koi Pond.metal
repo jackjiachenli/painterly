@@ -60,6 +60,7 @@ static Stroke paintOver(Stroke under, Stroke over, float opacity) {
     stroke.thickness = mix(under.thickness, over.thickness, opacity);
     stroke.angle = under.angle + turn * opacity;
     stroke.squareness = mix(under.squareness, over.squareness, opacity);
+    stroke.canLeave = under.canLeave;
     return stroke;
 }
 
@@ -457,11 +458,32 @@ static Daylight daylight(float hour) {
     return Daylight{max(0.55 * sunrise, sunset), smoothstep(6.8, 5.0, hour) + smoothstep(17.5, 19.5, hour)};
 }
 
+static Stroke inDaylight(Stroke stroke, Daylight light) {
+    stroke.colour *= mix(float3(1.0), float3(1.14, 0.93, 0.72), light.gold);
+    stroke.colour *= mix(float3(1.0), float3(0.45, 0.57, 0.85), light.night);
+    return stroke;
+}
+
+static Stroke paintAllKoi(Stroke stroke, float2 p, float sunlight, constant SceneInput &in) {
+    for (int i = in.pond.koiCount - 1; i >= 0; i--) {
+        stroke = paintKoi(stroke, p, i, sunlight, in);
+    }
+    return stroke;
+}
+
 Stroke scene(float2 p, constant SceneInput &in) {
     Daylight light = daylight(in.hour);
     float fromBank = min(min(p.x, in.extent.x - p.x), min(p.y, in.extent.y - p.y));
     // The light is placed by how far across the pond it is, so that it suits any shape.
     float2 across = p / in.extent;
+    float2 sun = float2(0.29 + 0.091 * sin(turned(0.201, in)), 0.185 + 0.046 * sin(turned(0.441, in)));
+    float sunlight = glow((across - sun) / float2(0.385, 0.36));
+
+    if (fromBank < 0.0) {
+        Stroke black{float3(0.0)};
+        black.canLeave = true;
+        return inDaylight(paintAllKoi(black, p, sunlight, in), light);
+    }
 
     float2 flow = noise(p * 6.0 + float2(drift(0.18, in), drift(-0.22, in))).xy;
     float2 ripple = rippleSlope(p + 0.016 * flow * smoothstep(0.0, 0.045, fromBank), in);
@@ -475,8 +497,6 @@ Stroke scene(float2 p, constant SceneInput &in) {
         sin(dot(q, float2(33.0, -18.0)) - turned(0.99, in)), cos(dot(q, float2(24.0, 35.0)) + turned(1.39, in)));
     float2 slope = 0.42 * swell + 0.33 * chop + 0.61 * coarse.xy + 0.27 * fine.zw + 0.72 * ripple;
 
-    float2 sun = float2(0.29 + 0.091 * sin(turned(0.201, in)), 0.185 + 0.046 * sin(turned(0.441, in)));
-    float sunlight = glow((across - sun) / float2(0.385, 0.36));
     float2 offSun = slope + 2.3 * (across - sun);
     float patch = glow(2.45 * offSun);
     float glint = glow(11.0 * offSun);
@@ -514,9 +534,7 @@ Stroke scene(float2 p, constant SceneInput &in) {
 
     float2 underwater = p + 0.012 * ripple * smoothstep(0.0, 0.04, fromBank);
     if (waterWeed) stroke = paintWeed(stroke, underwater, in);
-    for (int i = in.pond.koiCount - 1; i >= 0; i--) {
-        stroke = paintKoi(stroke, underwater, i, sunlight, in);
-    }
+    stroke = paintAllKoi(stroke, underwater, sunlight, in);
 
     float sparkle = saturate((0.61 * glint + 0.5 * flecks) * (0.62 + 1.21 * sunlight));
     stroke.colour = mix(stroke.colour, mix(float3(1.0), float3(1.0, 0.85, 0.55), light.gold), 0.91 * sparkle);
@@ -530,7 +548,5 @@ Stroke scene(float2 p, constant SceneInput &in) {
     }
     if (willow) stroke = paintWillow(stroke, p, sunlight, in);
 
-    stroke.colour *= mix(float3(1.0), float3(1.14, 0.93, 0.72), light.gold);
-    stroke.colour *= mix(float3(1.0), float3(0.45, 0.57, 0.85), light.night);
-    return stroke;
+    return inDaylight(stroke, light);
 }

@@ -119,7 +119,7 @@ final class Wallpaper {
     func checkCoverage() {
         guard playback.canPlay else { return }
         let otherWindows = Coverage.ordinaryWindows()
-        let covered = windows.map { Coverage.isCovered($0.artworkFrame, by: otherWindows) }
+        let covered = windows.map { Coverage.areCovered($0.movingFrames, by: otherWindows) }
         if covered != playback.coveredScreens {
             update { $0.coveredScreens = covered }
         }

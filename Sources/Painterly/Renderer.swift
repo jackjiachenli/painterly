@@ -18,9 +18,10 @@ final class Renderer {
         self.scene = scene
     }
 
-    func movePond(in extent: SIMD2<Float>, to seconds: Double, catchingUp limit: Double) {
+    func movePond(in layout: Layout, to seconds: Double, catchingUp limit: Double) {
         guard scene.usesPond else { return pond = nil }
-        if pond?.extent != extent { pond = Pond(extent: extent, seed: 1) }
+        if pond?.extent != layout.extent { pond = Pond(extent: layout.extent, seed: 1) }
+        pond?.margin = layout.margin
         pond?.advance(to: seconds, catchingUp: limit)
     }
 
@@ -34,7 +35,7 @@ final class Renderer {
             clock: clock(at: seconds),
             hour: Float(hour))
         // Long enough for the slowest frame rate, and too short to see the fish jump.
-        movePond(in: layout.extent, to: seconds, catchingUp: 0.25)
+        movePond(in: layout, to: seconds, catchingUp: 0.25)
         let pondBuffers = pond.map { input.pond.fill(from: $0, device: device) } ?? []
         pass(to: [cells.colours, cells.shapes], using: commands) { encoder in
             encoder.setRenderPipelineState(scene.scenePipeline)

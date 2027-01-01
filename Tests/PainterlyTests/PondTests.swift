@@ -22,6 +22,51 @@ func koiKeepSwimmingAndTurnAwayFromTheBank(extent: SIMD2<Float>) {
     #expect(nearBank * 50 <= looks)
 }
 
+private func isOutside(_ koi: Koi, _ pond: Pond) -> Bool {
+    any(koi.spine[0].position .< 0) || any(koi.spine[0].position .> pond.extent)
+}
+
+@Test(arguments: [SIMD2<Float>(1.03, 0.5), SIMD2(0.52, 0.16)])
+func koiRoamOverTheBlackAndComeBack(margin: SIMD2<Float>) {
+    var pond = Pond(extent: SIMD2(1, 1), seed: 1)
+    pond.margin = margin
+    var secondsOut = 0, returns = 0
+    for second in 1...400 {
+        let wereOut = pond.koi.map { isOutside($0, pond) }
+        pond.advance(to: Double(second))
+        for (koi, wasOut) in zip(pond.koi, wereOut) {
+            let nose = koi.spine[0].position
+            #expect(all(nose .> -margin) && all(nose .< pond.extent + margin))
+            returns += wasOut && !isOutside(koi, pond) ? 1 : 0
+        }
+        secondsOut += pond.koi.contains { isOutside($0, pond) } ? 1 : 0
+    }
+    #expect((120...320).contains(secondsOut))
+    #expect(returns > 20)
+}
+
+@Test func koiSwimBackWhenTheBlackGoesAway() throws {
+    var pond = Pond(extent: SIMD2(1, 1), seed: 1)
+    pond.margin = SIMD2(1.03, 0.5)
+    var tick = 0.0
+    func isFarOut(_ koi: Koi) -> Bool { any(koi.spine[0].position .< -0.15) || any(koi.spine[0].position .> 1.15) }
+    while !pond.koi.contains(where: isFarOut) {
+        tick += 1
+        try #require(tick < 6000)
+        pond.advance(to: tick / 10)
+    }
+    pond.margin = .zero
+    for _ in 1...150 {
+        let before = pond.koi
+        tick += 1
+        pond.advance(to: tick / 10)
+        for (koi, before) in zip(pond.koi, before) {
+            #expect(distance(koi.spine[0].position, before.spine[0].position) < 0.03)
+        }
+    }
+    #expect(!pond.koi.contains { isOutside($0, pond) })
+}
+
 @Test func koiHeadForTheirGoals() {
     var pond = Pond(extent: SIMD2(1, 1), seed: 1)
     var previous = pond.koi

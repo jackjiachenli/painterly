@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import Painterly
 
@@ -27,6 +28,7 @@ func cellsStayTheSameSizeAndCoverTheCanvas(size: ArtworkSize, pixelsPerPoint: Do
 @Test func squareIsCentredAndFitsTheScreen() {
     let layout = Layout(canvasPixels: screen, size: .square(points: 480), pixelsPerPoint: 2)
     #expect(layout.artworkOriginPixels == SIMD2(990, 476))
+    #expect(layout.margin == SIMD2(990.0 / 960, 476.0 / 960))
     #expect(Layout(canvasPixels: screen, size: .square(points: 5000), pixelsPerPoint: 2).artworkPixels == SIMD2(1912, 1912))
 }
 
@@ -34,6 +36,22 @@ func cellsStayTheSameSizeAndCoverTheCanvas(size: ArtworkSize, pixelsPerPoint: Do
     let layout = Layout(canvasPixels: screen, size: .fillScreen, pixelsPerPoint: 2)
     #expect(layout.artworkOriginPixels == SIMD2(0, 0))
     #expect(abs(layout.extent.x - 2940.0 / 1912.0) < 1e-6 && layout.extent.y == 1)
+}
+
+@Test(arguments: [ArtworkSize.medium, .square(points: 956), .fillScreen])
+func movingAreasStayOnTheScreen(size: ArtworkSize) {
+    let layout = Layout(canvasPixels: screen, size: size, pixelsPerPoint: 2)
+    let canvas = CGRect(x: 0, y: 0, width: screen.x, height: screen.y)
+    var pond = Pond(extent: layout.extent, seed: 1)
+    pond.margin = layout.margin
+    var fishSeen = 0
+    for second in 1...200 {
+        pond.advance(to: Double(second))
+        let areas = layout.movingAreas(with: pond)
+        #expect(areas.allSatisfy { Coverage.areCovered([$0], by: [canvas]) && canvas.insetBy(dx: -1, dy: -1).contains($0) })
+        fishSeen += areas.count - 1
+    }
+    #expect((fishSeen == 0) == (size == .fillScreen))
 }
 
 @Test(arguments: [1.0, 2.0])

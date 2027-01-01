@@ -17,6 +17,13 @@ private let artwork = CGRect(x: 495, y: 238, width: 480, height: 480)
     #expect(Coverage.isCovered(artwork, by: [leftHalf, rightHalf]))
 }
 
+@Test func everyAreaHasToBeCovered() {
+    let fish = CGRect(x: 1100, y: 300, width: 60, height: 40)
+    #expect(!Coverage.areCovered([artwork, fish], by: [artwork]))
+    #expect(!Coverage.areCovered([artwork, fish], by: [fish]))
+    #expect(Coverage.areCovered([artwork, fish], by: [artwork, fish]))
+}
+
 @Test func overlappingWindowsAreCountedOnce() {
     let most = artwork.insetBy(dx: 0, dy: 40)
     #expect(!Coverage.isCovered(artwork, by: [most, most, most, most]))

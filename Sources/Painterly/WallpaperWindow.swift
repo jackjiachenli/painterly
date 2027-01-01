@@ -19,10 +19,10 @@ final class WallpaperWindow: NSWindow {
         contentView = artwork
     }
 
-    /// Where the artwork is, measured from the top left of the main screen like `Coverage`.
-    var artworkFrame: CGRect {
+    /// Each area with something moving in it, measured from the top left of the main screen like `Coverage`.
+    var movingFrames: [CGRect] {
         let mainScreenTop = NSScreen.screens[0].frame.maxY
-        return artwork.artworkBounds.offsetBy(dx: frame.minX, dy: mainScreenTop - frame.maxY)
+        return artwork.movingAreas.map { $0.offsetBy(dx: frame.minX, dy: mainScreenTop - frame.maxY) }
     }
 }
 
@@ -69,12 +69,11 @@ final class WallpaperView: NSView {
 
     required init?(coder: NSCoder) { fatalError("WallpaperView is only made in code") }
 
-    /// In points from the view's top left.
-    var artworkBounds: CGRect {
-        let scale = metalLayer.contentsScale
-        return CGRect(
-            x: CGFloat(layout.artworkOriginPixels.x) / scale, y: CGFloat(layout.artworkOriginPixels.y) / scale,
-            width: CGFloat(layout.artworkPixels.x) / scale, height: CGFloat(layout.artworkPixels.y) / scale)
+    /// The artwork and any fish outside it, in points from the view's top left.
+    var movingAreas: [CGRect] {
+        layout.movingAreas(with: renderer.pond).map { area in
+            area.applying(CGAffineTransform(scaleX: 1 / metalLayer.contentsScale, y: 1 / metalLayer.contentsScale))
+        }
     }
 
     var scene: CompiledScene {

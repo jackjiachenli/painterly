@@ -60,14 +60,24 @@ struct Koi {
 
     private var segment: Float { length / Float(Self.segmentCount) }
 
+    /// A box around the whole fish, with room for its fins and tail, in the same units as the pond.
+    var box: CGRect {
+        let places = spine.map(\.position)
+        let topLeft = places.reduce(places[0], simd_min), size = places.reduce(places[0], simd_max) - topLeft
+        let fins = CGFloat(0.25 * length)
+        return CGRect(
+            x: CGFloat(topLeft.x), y: CGFloat(topLeft.y), width: CGFloat(size.x), height: CGFloat(size.y)
+        ).insetBy(dx: -fins, dy: -fins)
+    }
+
     var asNeighbour: Neighbour { Neighbour(shoulders: trail[3].position, depth: depth) }
 
     mutating func swim(
-        for seconds: Float, in pond: SIMD2<Float>, among others: [Neighbour],
+        for seconds: Float, in pond: SIMD2<Float>, margin: SIMD2<Float>, among others: [Neighbour],
         using random: inout some RandomNumberGenerator
     ) -> Splash? {
-        changeMind(after: seconds, in: pond, among: others, using: &random)
-        steer(for: seconds, in: pond, among: others)
+        changeMind(after: seconds, in: pond, margin: margin, among: others, using: &random)
+        steer(for: seconds, in: pond, margin: margin, among: others)
         dragBody()
         let isFlicking = beatTailAndMaybeFlick(for: seconds)
         layOutSpine()
@@ -78,12 +88,12 @@ struct Koi {
     }
 
     private mutating func changeMind(
-        after seconds: Float, in pond: SIMD2<Float>, among others: [Neighbour],
+        after seconds: Float, in pond: SIMD2<Float>, margin: SIMD2<Float>, among others: [Neighbour],
         using random: inout some RandomNumberGenerator
     ) {
         untilNewGoal -= seconds
         if untilNewGoal <= 0 || distance(goal, head) < 0.09 {
-            chooseGoal(in: pond, among: others, using: &random)
+            chooseGoal(in: pond, margin: margin, among: others, using: &random)
             untilNewGoal = .random(in: 2.2...6.7, using: &random)
         }
         untilNewWander -= seconds
@@ -105,21 +115,28 @@ struct Koi {
     }
 
     private mutating func chooseGoal(
-        in pond: SIMD2<Float>, among others: [Neighbour], using random: inout some RandomNumberGenerator
+        in pond: SIMD2<Float>, margin: SIMD2<Float>, among others: [Neighbour],
+        using random: inout some RandomNumberGenerator
     ) {
-        let fromBank: Float = 0.07
+        let fromEdge: Float = 0.07
+        let smallestMarginToLeave: Float = 0.2, chanceOfLeaving: Float = 0.3
+        let isLeaving = margin.max() > smallestMarginToLeave && .random(in: 0..<1, using: &random) < chanceOfLeaving
+        let reach = isLeaving ? margin : .zero
         for attempt in 1...12 {
             goal = SIMD2(
-                .random(in: fromBank...(pond.x - fromBank), using: &random),
-                .random(in: fromBank...(pond.y - fromBank), using: &random))
+                .random(in: fromEdge - reach.x...pond.x + reach.x - fromEdge, using: &random),
+                .random(in: fromEdge - reach.y...pond.y + reach.y - fromEdge, using: &random))
             let away = distance(goal, head)
             let isAhead = dot(goal - head, direction(heading)) > -0.45 * away
             let isCrowded = others.contains { distance($0.shoulders, goal) < 0.3 }
-            if away > 0.26 && !isCrowded && (isAhead || attempt > 5) { return }
+            let isInPond = all(goal .>= 0) && all(goal .<= pond)
+            if away > 0.26 && !isCrowded && isInPond != isLeaving && (isAhead || attempt > 5) { return }
         }
     }
 
-    private mutating func steer(for seconds: Float, in pond: SIMD2<Float>, among others: [Neighbour]) {
+    private mutating func steer(
+        for seconds: Float, in pond: SIMD2<Float>, margin: SIMD2<Float>, among others: [Neighbour]
+    ) {
         wander += (wanderGoal - wander) * easing(1.65, seconds)
         let toGoal = goal - head
         var aim = direction(atan2(toGoal.y, toGoal.x) + wander)
@@ -134,9 +151,11 @@ struct Koi {
         }
 
         let lookingAt = head + direction(heading) * (0.069 + 0.68 * speed)
-        let nearBank: Float = 0.132
-        let bankPush = simd_max(nearBank - lookingAt, .zero) - simd_max(lookingAt - (pond - nearBank), .zero)
-        aim += bankPush * 20
+        let nearEdge: Float = 0.132
+        let pastTopLeft = simd_max(nearEdge - margin - lookingAt, .zero)
+        let pastBottomRight = simd_max(lookingAt - (pond + margin - nearEdge), .zero)
+        let edgePush = pastTopLeft - pastBottomRight
+        aim += edgePush * 20
 
         var turn = shortestTurn(from: heading, to: atan2(aim.y, aim.x))
         // When the aim is almost straight behind, left and right are as good as each other.
@@ -147,9 +166,13 @@ struct Koi {
         turnRate += (1.32 * tanh(1.18 * turn) - turnRate) * easing(3.7, seconds)
         heading = shortestTurn(from: 0, to: heading + turnRate * seconds)
 
-        let wantedSpeed = cruiseSpeed / (1 + 0.31 * abs(turnRate) + 6 * simd.length(bankPush))
+        let wantedSpeed = cruiseSpeed / (1 + 0.31 * abs(turnRate) + 6 * simd.length(edgePush))
         speed += (wantedSpeed - speed) * easing(1.9, seconds)
-        head = simd_clamp(head + direction(heading) * speed * seconds, SIMD2(repeating: 0.02), pond - 0.02)
+        // The margin can shrink around a fish, so let it swim back instead of dragging it.
+        let closestToEdge: Float = 0.02
+        let topLeft = simd_min(closestToEdge - margin, head)
+        let bottomRight = simd_max(pond + margin - closestToEdge, head)
+        head = simd_clamp(head + direction(heading) * speed * seconds, topLeft, bottomRight)
         depth += (depthGoal - depth) * easing(0.85, seconds)
     }
 
