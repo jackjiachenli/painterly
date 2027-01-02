@@ -9,9 +9,9 @@ A scene is one text file ending in `.metal`. It's written in the Metal Shading L
 1. In the Painterly menu, choose Scene > Open Scenes Folder.
 2. Copy [Template.metal](Template.metal) into that folder, and name it after your scene.
 3. Choose your scene in the Scene menu.
-4. Change something in the file, save it, then choose the scene again to see the change.
+4. Change something in the file and save it. The wallpaper updates within a second. If Painterly is paused, it picks up your changes when you resume.
 
-If there's a mistake, Painterly tells you which line it's on and keeps showing what it had.
+If there's a mistake, the last working version stays on screen and a warning triangle appears in the menu bar. Choose Show Mistake in the menu to see what went wrong. Save the fix and the triangle disappears.
 
 ## How it works
 

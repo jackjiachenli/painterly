@@ -125,6 +125,69 @@ private let striped = """
     #expect(wallpaper.scene == working)
 }
 
+@MainActor
+@Test func savingASceneIsNoticedOnce() throws {
+    let scene = try scene(striped)
+    defer { try? FileManager.default.removeItem(at: scene.url) }
+    let link = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).metal")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: scene.url)
+    defer { try? FileManager.default.removeItem(at: link) }
+    let wallpaper = try Wallpaper(scene: Scene(url: link), turnedOff: [])
+    var edits = 0
+    wallpaper.sceneWasEdited = { _ in edits += 1 }
+    wallpaper.checkForEdits()
+    #expect(edits == 0)
+
+    try FileManager.default.removeItem(at: scene.url)
+    wallpaper.checkForEdits()
+    #expect(edits == 0)
+
+    try "half edit".write(to: scene.url, atomically: true, encoding: .utf8)
+    wallpaper.checkForEdits()
+    wallpaper.checkForEdits()
+    #expect(edits == 1)
+
+    try striped.write(to: scene.url, atomically: false, encoding: .utf8)
+    wallpaper.checkForEdits()
+    #expect(edits == 2)
+}
+
+@MainActor
+@Test func anotherSaveWhileReloadingIsPickedUpNextTime() throws {
+    let scene = try scene(striped)
+    defer { try? FileManager.default.removeItem(at: scene.url) }
+    let wallpaper = try Wallpaper(scene: scene, turnedOff: ["blue"])
+    var saved: Data?
+    wallpaper.sceneWasEdited = { saved = $0 }
+
+    let edited = striped.replacing("redStripes_onTop", with: "green")
+    try edited.write(to: scene.url, atomically: true, encoding: .utf8)
+    wallpaper.checkForEdits()
+    let first = try #require(saved)
+    try striped.write(to: scene.url, atomically: true, encoding: .utf8)
+    try wallpaper.show(scene, contents: first, turnedOff: ["blue"])
+    #expect(wallpaper.options.map(\.name) == ["green", "blue"])
+    #expect(wallpaper.options.last?.isOn == false)
+
+    wallpaper.checkForEdits()
+    #expect(saved == Data(striped.utf8))
+}
+
+@MainActor
+@Test func aSceneThatGoesMissingForAMomentIsNotAnEdit() throws {
+    let scene = try scene(striped)
+    defer { try? FileManager.default.removeItem(at: scene.url) }
+    let wallpaper = try Wallpaper(scene: scene, turnedOff: [])
+    var edits = 0
+    wallpaper.sceneWasEdited = { _ in edits += 1 }
+
+    try FileManager.default.removeItem(at: scene.url)
+    wallpaper.checkForEdits()
+    try striped.write(to: scene.url, atomically: true, encoding: .utf8)
+    wallpaper.checkForEdits()
+    #expect(edits == 0)
+}
+
 @Test func aFolderListsItsSceneFilesInOrder() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/My Scenes")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

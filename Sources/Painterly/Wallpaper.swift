@@ -11,15 +11,18 @@ final class Wallpaper {
 
     private let device: MTLDevice
     private var compiledScene: CompiledScene
+    private var lastSeenContents: Data
+    var sceneWasEdited: ((Data) -> Void)?
     private var playback = Playback(startingAt: CACurrentMediaTime())
     private var screenShapes: [ScreenShape] = []
     private var windows: [WallpaperWindow] = []
-    private var coverageTimer: Timer?
+    private var checkTimer: Timer?
 
     init(scene: Scene, turnedOff: Set<String>) throws {
         device = try Renderer.defaultDevice()
         compiledScene = try CompiledScene(
             scene, turnedOff: turnedOff, device: device, canvasFormat: WallpaperView.pixelFormat)
+        lastSeenContents = compiledScene.contents
     }
 
     var scene: Scene { compiledScene.scene }
@@ -30,8 +33,18 @@ final class Wallpaper {
 
     var usesTimeOfDay: Bool { compiledScene.usesTimeOfDay }
 
-    func show(_ scene: Scene, turnedOff: Set<String>) throws {
-        try show(CompiledScene(scene, turnedOff: turnedOff, device: device, canvasFormat: WallpaperView.pixelFormat))
+    func show(_ scene: Scene, contents: Data? = nil, turnedOff: Set<String>) throws {
+        try show(CompiledScene(
+            scene, contents: contents, turnedOff: turnedOff, device: device, canvasFormat: WallpaperView.pixelFormat))
+        lastSeenContents = compiledScene.contents
+    }
+
+    func checkForEdits() {
+        // The file can be missing for a moment while an editor saves it.
+        guard !scene.isBuiltIn,
+              let file = try? Data(contentsOf: scene.url), file != lastSeenContents else { return }
+        lastSeenContents = file
+        sceneWasEdited?(file)
     }
 
     func turn(_ option: CompiledScene.Option, on isOn: Bool) throws {
@@ -152,22 +165,25 @@ final class Wallpaper {
         for (index, window) in windows.enumerated() {
             window.artwork.frameRate = playback.frameRate(onScreen: index)
         }
-        watchCoverage(playback.canPlay)
+        keepChecking(playback.canPlay)
     }
 
     /// Apps need Accessibility permission to be told when other apps' windows move, so this
     /// looks regularly instead of asking for it.
-    private func watchCoverage(_ isWatching: Bool) {
-        guard isWatching != (coverageTimer != nil) else { return }
-        coverageTimer?.invalidate()
-        coverageTimer = nil
-        if isWatching {
+    private func keepChecking(_ isChecking: Bool) {
+        guard isChecking != (checkTimer != nil) else { return }
+        checkTimer?.invalidate()
+        checkTimer = nil
+        if isChecking {
             let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.checkCoverage() }
+                MainActor.assumeIsolated {
+                    self?.checkCoverage()
+                    self?.checkForEdits()
+                }
             }
             timer.tolerance = 0.1
             RunLoop.main.add(timer, forMode: .common)
-            coverageTimer = timer
+            checkTimer = timer
         }
     }
 }

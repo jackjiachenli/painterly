@@ -17,6 +17,7 @@ struct CompiledScene {
     static let cellFormat = MTLPixelFormat.rgba8Unorm
 
     let scene: Scene
+    let contents: Data
     private(set) var options: [Option]
     private(set) var scenePipeline: MTLRenderPipelineState
     let canvasPipeline: MTLRenderPipelineState
@@ -25,13 +26,16 @@ struct CompiledScene {
     let usesTimeOfDay: Bool
     private let library: MTLLibrary
 
-    init(_ scene: Scene, turnedOff: Set<String>, device: MTLDevice, canvasFormat: MTLPixelFormat) throws {
+    init(
+        _ scene: Scene, contents: Data? = nil, turnedOff: Set<String>, device: MTLDevice, canvasFormat: MTLPixelFormat
+    ) throws {
         self.scene = scene
 
         let shaders = Bundle.resources.resourceURL!.appending(path: "Shaders")
         let prelude = try String(contentsOf: shaders.appending(path: "Scene.metal"), encoding: .utf8)
         let file = scene.url.lastPathComponent
-        guard let text = String(data: try Data(contentsOf: scene.url), encoding: .utf8) else {
+        self.contents = try contents ?? Data(contentsOf: scene.url)
+        guard let text = String(data: self.contents, encoding: .utf8) else {
             throw Failure("\(file) isn't a plain text file. Save it as UTF-8.")
         }
         // Some editors start files with this invisible character, which Metal doesn't understand.

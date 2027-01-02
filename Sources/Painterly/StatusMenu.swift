@@ -5,6 +5,10 @@ import ServiceManagement
 final class StatusMenu: NSObject {
     private let wallpaper: Wallpaper
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let mistakeItem = NSMenuItem(title: "", action: #selector(showMistake), keyEquivalent: "")
+    private var mistake: (any Error)? {
+        didSet { updateWarning() }
+    }
     private let pauseItem = NSMenuItem(title: "Pause", action: #selector(togglePause), keyEquivalent: "")
     private let sceneMenu = NSMenu()
     private let sizeMenu = NSMenu()
@@ -19,7 +23,8 @@ final class StatusMenu: NSObject {
     init(wallpaper: Wallpaper) {
         self.wallpaper = wallpaper
         super.init()
-        statusItem.button?.image = NSImage(systemSymbolName: "paintbrush.pointed", accessibilityDescription: "Painterly")
+        updateWarning()
+        wallpaper.sceneWasEdited = { [weak self] in self?.reloadScene($0) }
 
         sceneMenu.delegate = self
         fillSizeMenu()
@@ -35,6 +40,8 @@ final class StatusMenu: NSObject {
 
         let menu = NSMenu()
         menu.delegate = self
+        mistakeItem.target = self
+        menu.addItem(mistakeItem)
         pauseItem.target = self
         menu.addItem(pauseItem)
         menu.addItem(withTitle: "Scene", action: nil, keyEquivalent: "").submenu = sceneMenu
@@ -91,6 +98,7 @@ final class StatusMenu: NSObject {
         do {
             try wallpaper.show(scene, turnedOff: Settings.turnedOff(in: scene))
             Settings.scene = scene.nameOrPath
+            mistake = nil
         } catch {
             report(error)
         }
@@ -104,6 +112,28 @@ final class StatusMenu: NSObject {
         } catch {
             report(error)
         }
+    }
+
+    private func reloadScene(_ contents: Data) {
+        do {
+            let scene = wallpaper.scene
+            try wallpaper.show(scene, contents: contents, turnedOff: Settings.turnedOff(in: scene))
+            mistake = nil
+        } catch {
+            mistake = error
+        }
+    }
+
+    @objc private func showMistake() {
+        if let mistake { report(mistake) }
+    }
+
+    private func updateWarning() {
+        mistakeItem.isHidden = mistake == nil
+        mistakeItem.title = "Show Mistake in \(wallpaper.scene.name)\u{2026}"
+        statusItem.button?.image = mistake == nil
+            ? NSImage(systemSymbolName: "paintbrush.pointed", accessibilityDescription: "Painterly")
+            : NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Painterly, mistake in scene")
     }
 
     func report(_ error: any Error) {

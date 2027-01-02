@@ -20,7 +20,7 @@ open build/Painterly.app
 
 It covers your desktop picture until you quit, and doesn't change your wallpaper setting. Pause or quit it from the paintbrush in the menu bar. It stops drawing by itself while other windows cover the artwork, and while the screen is asleep or locked. Choose how big the artwork is under Size, or drag the slider there for anything in between. Lakeside changes with the seasons, following the date and the hemisphere your time zone is in. Choose one under Season to keep it all year. Lakeside and Koi Pond also follow the time of day. Choose sunrise, day, sunset or night under Time of Day to keep it that way. It draws 30 frames a second, and you can choose 60 or 15 under Frame Rate. Low Power Mode always uses 15. Choose Open at Login to have it start by itself. While developing, `swift run Painterly` starts it without packaging, and Control-C stops it.
 
-To add scenes of your own, choose Scene > Open Scenes Folder and put `.metal` files there. They show up in the Scene menu. After editing one, choose it again to see the changes. If there's a mistake in it, Painterly tells you which line and keeps showing what it had. [Making scenes](docs/making-scenes.md) explains how, with a small scene to start from.
+To add scenes of your own, choose Scene > Open Scenes Folder and put `.metal` files there. They show up in the Scene menu. Save the scene you're watching and the wallpaper updates within a second. If there's a mistake, the last working version stays on screen. Click the warning triangle in the menu bar and choose Show Mistake to see what went wrong. [Making scenes](docs/making-scenes.md) explains how, with a small scene to start from.
 
 You can also save a single frame as a PNG:
 
