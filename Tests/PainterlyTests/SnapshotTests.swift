@@ -204,7 +204,7 @@ private func isTrue(
     (["--size", "5"], "needs a number"),
     (["--screen", "1470"], "1470x956"),
     (["--hour", "25"], "needs a number"),
-    (["--season", "monsoon"], "one of summer, autumn, winter"),
+    (["--season", "monsoon"], "one of summer, autumn, winter, spring"),
     (["--screen", "x"], "needs a number"),
     (["--scene", "Nowhere"], "no scene called Nowhere"),
     (["--colour", "red"], "Unknown option --colour"),

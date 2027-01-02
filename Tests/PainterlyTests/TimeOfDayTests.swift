@@ -20,6 +20,7 @@ import Testing
     #expect(abs(hoursOfDaylight(in: .summer) - 15) < 0.2)
     #expect(abs(hoursOfDaylight(in: .autumn) - 11.5) < 0.2)
     #expect(abs(hoursOfDaylight(in: .winter) - 10) < 0.2)
+    #expect(abs(hoursOfDaylight(in: .spring) - 13) < 0.2)
 }
 
 @Test(arguments: Season.allCases) func theSunNeverJumps(season: Season) {
