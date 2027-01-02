@@ -36,7 +36,7 @@ final class Renderer {
             cellsBeforeArtwork: SIMD2<Float>(layout.cellsBeforeArtwork),
             cellsAlongShortSide: Float(layout.cellsAlongShortSide),
             clock: clock(at: seconds),
-            hour: Float(hour),
+            hour: Float(season.sunHour(at: hour)),
             season: Int32(Season.allCases.firstIndex(of: season)!))
         // Long enough for the slowest frame rate, and too short to see the fish jump.
         movePond(in: layout, to: seconds, catchingUp: 0.25)

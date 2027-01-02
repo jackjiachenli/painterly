@@ -16,7 +16,8 @@ let usage = """
       --seconds N       How far into the animation (default 0). Fish swim for
                         \(Int(Snapshot.longestSwim)) seconds at most, so later ones show them in the same place
       --hour N          The time of day, from 0 to 24, for scenes that follow it (default 12)
-      --season NAME     summer or autumn, for scenes that follow it (default summer)
+      --season NAME     summer or autumn (default summer). It changes how scenes look, and when the
+                        sun rises and sets
       --output FILE     Where to save the PNG (default snapshots/SCENE.png)
     """
 

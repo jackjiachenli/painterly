@@ -121,8 +121,9 @@ private func isTrue(
     }
 }
 
-@Test func scenesAreToldTheHour() throws {
-    #expect(try isTrue("in.hour == 17.5", at: 0, hour: 17.5))
+@Test func scenesAreToldTheHourByTheSun() throws {
+    #expect(try isTrue("in.hour == 18.0", at: 0, hour: 20.5, season: .summer))
+    #expect(try isTrue("in.hour > 19.5", at: 0, hour: 20.5, season: .autumn))
 }
 
 @Test(arguments: Season.allCases) func scenesAreToldTheSeason(season: Season) throws {
