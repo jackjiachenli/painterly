@@ -2,6 +2,7 @@ constant bool ropeSwing [[function_constant(0)]];
 constant bool lightRays [[function_constant(1)]];
 constant bool hangingLeaves [[function_constant(2)]];
 constant bool fallingLeaves [[function_constant(3)]];
+constant bool timeOfDay [[function_constant(4)]];
 
 static uint2 scramble(uint2 v) {
     v = v * 1664525u + 1013904223u;
@@ -61,6 +62,28 @@ static Stroke paintOver(Stroke under, Stroke over, float opacity) {
     return stroke;
 }
 
+struct Daylight {
+    float gold;  // 1 when the evening sun is at its most golden
+    float skyGold;  // the sky and the lake turn gold sooner than the land, and stay gold for longer
+    float night;
+};
+
+static Daylight daylightAt(float hour) {
+    if (!timeOfDay) return Daylight{0.0, 0.0, 0.0};
+    float sunrise = smoothstep(5.0, 6.5, hour) * smoothstep(10.0, 6.5, hour);
+    float sunset = smoothstep(15.0, 17.5, hour) * smoothstep(19.5, 17.5, hour);
+    float gold = max(0.55 * sunrise, sunset);
+    return Daylight{gold, sqrt(gold), smoothstep(6.8, 5.0, hour) + smoothstep(17.5, 19.5, hour)};
+}
+
+static Stroke inDaylight(Stroke stroke, Daylight daylight) {
+    stroke.colour *= mix(float3(1.0), float3(1.0, 0.76, 0.58), daylight.gold);
+    float brightness = dot(stroke.colour, float3(0.3, 0.59, 0.11));
+    float3 moonlit = mix(stroke.colour, float3(brightness), 0.65) * float3(0.3, 0.46, 0.72);
+    stroke.colour = mix(stroke.colour, moonlit, daylight.night);
+    return stroke;
+}
+
 // Things are placed by how far across and down the artwork they are, from 0 to 1, so that the scene
 // suits any shape.
 
@@ -69,23 +92,26 @@ constant float bankTop = 0.755;
 constant float trunkPlace = 0.925;
 constant float trunkFoot = 0.8;
 
-static Stroke paintFarSide(float2 p, float2 place, constant SceneInput &in) {
+static Stroke paintFarSide(float2 p, float2 place, Daylight daylight, constant SceneInput &in) {
     float3 colour = mix(float3(0.4, 0.57, 0.51), float3(0.25, 0.42, 0.37), smoothstep(0.2, 0.43, place.y));
+    float3 goldenSky = mix(float3(0.34, 0.35, 0.46), float3(0.8, 0.6, 0.42), smoothstep(0.2, 0.47, place.y));
+    colour = mix(colour, goldenSky, daylight.skyGold);
     float crowns = 0.018 * noise(p * 13.0).x + 0.012 * noise(p * 38.0).y;
     float trees = smoothstep(-0.01, 0.01, place.y - farShore + 0.115 + crowns);
     float leafiness = 0.5 + 0.5 * noise(p * float2(40.0, 17.0)).z;
     float3 wood = mix(float3(0.1, 0.22, 0.2), float3(0.17, 0.32, 0.28), leafiness);
+    wood = mix(wood, wood * float3(1.9, 1.0, 1.0), daylight.skyGold);
     colour = mix(colour, wood, trees);
 
     float mist = smoothstep(farShore - 0.065, farShore - 0.012, place.y);
     mist *= 0.85 + 0.3 * noise(p * float2(7.0, 30.0)).x;
-    colour = mix(colour, float3(0.44, 0.58, 0.54), 0.8 * mist);
+    colour = mix(colour, mix(float3(0.44, 0.58, 0.54), float3(0.8, 0.58, 0.44), daylight.skyGold), 0.8 * mist);
     float shoreLine = smoothstep(0.012, 0.004, abs(place.y - farShore + 0.008));
-    colour = mix(colour, float3(0.56, 0.62, 0.68), 0.6 * shoreLine);
+    colour = mix(colour, mix(float3(0.56, 0.62, 0.68), float3(1.0, 0.8, 0.6), daylight.skyGold), 0.6 * shoreLine);
     return Stroke{colour, 0.9, 0.7, 0.4 * noise(p * 15.0).w, 0.1};
 }
 
-static Stroke paintLake(float2 p, float2 place, constant SceneInput &in) {
+static Stroke paintLake(float2 p, float2 place, Daylight daylight, constant SceneInput &in) {
     float depth = (place.y - farShore) / (bankTop - farShore);
     float2 wave = float2(p.x * 8.0, 20.0 * pow(depth, 0.75));
     // Two sets crossing each other make the light flicker instead of sliding past.
@@ -97,17 +123,23 @@ static Stroke paintLake(float2 p, float2 place, constant SceneInput &in) {
     float3 colour = mix(float3(0.28, 0.46, 0.42), float3(0.24, 0.58, 0.58), open);
     float deep = smoothstep(0.35, 1.0, depth + 0.5 * abs(place.x - 0.36) - 0.1 + 0.15 * swell);
     colour = mix(colour, float3(0.1, 0.39, 0.45), 0.9 * deep);
+    float nearby = smoothstep(0.0, 0.8, depth + 0.15 * swell);
+    float3 goldenWater = mix(float3(0.62, 0.48, 0.42), float3(0.13, 0.26, 0.36), nearby);
+    colour = mix(colour, goldenWater, 0.85 * daylight.skyGold);
     colour *= 1.0 + 0.22 * swell + 0.1 * fine;
 
     float sunny = glow((place - float2(0.32, 0.665)) / float2(0.19, 0.065));
-    colour += float3(0.1, 0.17, 0.14) * sunny;
+    colour += mix(float3(0.1, 0.17, 0.14), float3(0.45, 0.24, 0.08), daylight.skyGold) * sunny;
 
     float4 chance = chancesForStroke(p, in);
     float glint = smoothstep(0.62, 0.84, 0.8 * sunny + 0.4 * swell + 0.45 * fine + 0.55 * (chance.z - 0.5));
     float twinkle = pow(0.5 + 0.5 * sway(5.0, 2.0 * M_PI_F * chance.y, in), 6.0);
     glint = max(glint, 0.85 * twinkle * step(chance.x, 0.05 + 0.3 * sunny));
 
-    colour = mix(colour, float3(0.93, 1.0, 0.93), glint);
+    float3 glintColour = mix(float3(0.93, 1.0, 0.93), float3(1.0, 1.05, 0.95), daylight.skyGold);
+    // Night dims everything, but moonlight on water should still stand out.
+    glintColour *= 1.0 + 0.9 * daylight.night * daylight.night;
+    colour = mix(colour, glintColour, glint);
     return Stroke{colour, 0.92, mix(0.6 + 0.12 * swell, 0.8, glint), 0.35 * swell, 0.1};
 }
 
@@ -153,7 +185,7 @@ static float gapsInCanopy(float2 place) {
         + glow((place - float2(0.77, -0.01)) / float2(0.06, 0.03));
 }
 
-static Stroke paintCanopy(Stroke stroke, float2 p, float2 place, constant SceneInput &in) {
+static Stroke paintCanopy(Stroke stroke, float2 p, float2 place, Daylight daylight, constant SceneInput &in) {
     float4 chance = chancesForStroke(p, in);
     float2 q = p + 0.005 * float2(sway(7.0, 9.0 * p.x, in), sway(9.0, 7.0 * p.y, in));
     float4 sprays = noise(q * float2(44.0, 58.0));
@@ -180,7 +212,9 @@ static Stroke paintCanopy(Stroke stroke, float2 p, float2 place, constant SceneI
 
     float gaps = gapsInCanopy(place) + 0.25 * sprays.w + 0.5 * (chance.x - 0.5);
     colour = mix(colour, leafColour(0.9), 0.6 * smoothstep(0.1, 0.6, gaps));
-    colour = mix(colour, float3(0.72, 0.93, 0.84), smoothstep(0.58, 0.66, gaps));
+    float3 sky = mix(float3(0.72, 0.93, 0.84), float3(0.95, 0.85, 0.72), daylight.skyGold);
+    sky *= 1.0 - 0.3 * daylight.night;
+    colour = mix(colour, sky, smoothstep(0.58, 0.66, gaps));
     Stroke leaves{colour, 0.86, 0.66 + 0.14 * chance.y, 1.1 * sprays.z + 0.8 * (chance.w - 0.5), 0.0};
     return paintOver(stroke, leaves, edge);
 }
@@ -300,7 +334,7 @@ static Stroke paintTree(Stroke stroke, float2 p, float2 place, constant SceneInp
     return paintOver(stroke, trunk, smoothstep(softness, -softness, max(abs(x) - halfWidth, place.y - foot)));
 }
 
-static Stroke paintRopeTurns(Stroke stroke, float2 p, float fromRope, constant SceneInput &in) {
+static Stroke paintRopeTurns(Stroke stroke, float2 p, float fromRope, float nightBoost, constant SceneInput &in) {
     float cell = 1.0 / in.cellsAlongShortSide;
     float2 halfSize = float2(max(0.012, 1.3 * cell), branchHalfWidth(p.x / in.extent.x) + 0.004);
     float fromBranch = p.y - branchHeight(p.x / in.extent.x) * in.extent.y;
@@ -311,11 +345,11 @@ static Stroke paintRopeTurns(Stroke stroke, float2 p, float fromRope, constant S
     float roundness = 1.0 - 0.45 * smoothstep(0.3, 1.0, abs(fromBranch) / halfSize.y);
     float3 colour = mix(float3(0.17, 0.12, 0.085), float3(0.46, 0.38, 0.25), turns) * roundness;
     float2 outside = (abs(float2(fromRope, fromBranch)) - halfSize) / cell;
-    Stroke rope{colour, 1.0, 0.65, M_PI_2_F, 0.1};
+    Stroke rope{colour * nightBoost, 1.0, 0.65, M_PI_2_F, 0.1};
     return paintOver(stroke, rope, saturate(0.5 - max(outside.x, outside.y)));
 }
 
-static Stroke paintSwing(Stroke stroke, float2 p, constant SceneInput &in) {
+static Stroke paintSwing(Stroke stroke, float2 p, Daylight daylight, constant SceneInput &in) {
     if (!ropeSwing) return stroke;
     float cell = 1.0 / in.cellsAlongShortSide;
     float shift = seatShift(in);
@@ -323,10 +357,11 @@ static Stroke paintSwing(Stroke stroke, float2 p, constant SceneInput &in) {
     // At its lowest the seat is lined up with a row of strokes, or it would flash while the artwork is
     // resized.
     float seat = (floor(seatHeight * in.extent.y / cell) + 0.5) * cell - seatRise(in);
+    float nightBoost = 1.0 + 0.8 * daylight.night;
     float4 grain = noise(float2((x - shift) * 45.0, (p.y - seat) * 60.0));
 
     for (float ropeX : {-ropeSpread, ropeSpread}) {
-        stroke = paintRopeTurns(stroke, p, x - ropeX, in);
+        stroke = paintRopeTurns(stroke, p, x - ropeX, nightBoost, in);
 
         float ropePlace = swingPlace + ropeX / in.extent.x;
         float top = branchHeight(ropePlace) * in.extent.y + branchHalfWidth(ropePlace) + 0.004;
@@ -335,7 +370,7 @@ static Stroke paintSwing(Stroke stroke, float2 p, constant SceneInput &in) {
         float split = 0.35 * max(p.y - seat + 0.045, 0.0);
         float away = abs(abs(x - ropeX - slope * (p.y - top)) - split) / cell;
         float3 twisted = mix(float3(0.58, 0.45, 0.32), float3(0.78, 0.72, 0.46), 0.5 + 0.5 * grain.y);
-        Stroke rope{twisted, 1.0, 0.6, M_PI_2_F - slope, 0.1};
+        Stroke rope{twisted * nightBoost, 1.0, 0.6, M_PI_2_F - slope, 0.1};
         stroke = paintOver(stroke, rope, smoothstep(1.0, 0.1, away));
     }
     // Any thinner and the seat would fade between two rows of strokes as it rises.
@@ -343,7 +378,7 @@ static Stroke paintSwing(Stroke stroke, float2 p, constant SceneInput &in) {
     float outside = max(abs(x - shift) - 0.105, abs(p.y - seat) - halfThickness);
     float lit = smoothstep(0.004, -0.002, p.y - seat);
     float3 wood = mix(float3(0.34, 0.27, 0.18), float3(0.74, 0.62, 0.43), lit);
-    wood *= 1.0 + 0.18 * grain.x;
+    wood *= (1.0 + 0.18 * grain.x) * nightBoost;
     return paintOver(stroke, Stroke{wood, 1.0, 0.8, 0.0, 0.5}, saturate(0.5 - outside / cell));
 }
 
@@ -426,18 +461,20 @@ static Stroke paintFallingLeaves(Stroke stroke, float2 p, constant SceneInput &i
 
 Stroke scene(float2 p, constant SceneInput &in) {
     float2 place = p / in.extent;
-    Stroke stroke = place.y < farShore ? paintFarSide(p, place, in) : paintLake(p, place, in);
-    stroke.colour += float3(0.17, 0.21, 0.18) * rayLight(p, in);
+    Daylight daylight = daylightAt(in.hour);
+    Stroke stroke = place.y < farShore ? paintFarSide(p, place, daylight, in) : paintLake(p, place, daylight, in);
+    stroke.colour += mix(float3(0.17, 0.21, 0.18), float3(0.34, 0.24, 0.12), daylight.skyGold) * rayLight(p, in);
     stroke.colour += float3(0.35, 0.4, 0.33) * glow((place - float2(0.5, 0.2)) / float2(0.07, 0.025));
     stroke = paintHangingLeaves(stroke, p, place, in);
     float foot = trunkFoot * in.extent.y;
     stroke = paintGrass(stroke, p, bankTop * in.extent.y, foot, in);
     stroke = paintTree(stroke, p, place, in);
     stroke = paintGrass(stroke, p, foot, INFINITY, in);
-    stroke = paintSwing(stroke, p, in);
-    stroke = paintCanopy(stroke, p, place, in);
+    stroke = paintSwing(stroke, p, daylight, in);
+    stroke = paintCanopy(stroke, p, place, daylight, in);
     stroke = paintFallingLeaves(stroke, p, in);
 
+    stroke = inDaylight(stroke, daylight);
     // Small differences between neighbouring strokes make the grid less obvious.
     stroke.colour *= 0.92 + 0.16 * chancesForStroke(p, in).w;
     return stroke;

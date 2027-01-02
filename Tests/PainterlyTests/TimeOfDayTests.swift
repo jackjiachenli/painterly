@@ -13,9 +13,10 @@ import Testing
     #expect(TimeOfDay.hour(at: early, in: calendar) == 3.5)
 }
 
-@Test func koiPondFollowsTheTimeOfDayWithoutJumping() throws {
+@Test(arguments: ["Koi Pond", "Lakeside"])
+func scenesFollowTheTimeOfDayWithoutJumping(name: String) throws {
     func picture(at hour: Double, without turnedOff: Set<String> = []) throws -> Data {
-        try Snapshot(scene: .named("Koi Pond"), turnedOff: turnedOff, size: .square(points: 120), seconds: 1, hour: hour)
+        try Snapshot(scene: .named(name), turnedOff: turnedOff, size: .square(points: 120), seconds: 1, hour: hour)
             .render().dataProvider!.data! as Data
     }
     func biggestChange(_ a: Data, _ b: Data) -> Int { zip(a, b).map { abs(Int($0) - Int($1)) }.max()! }
