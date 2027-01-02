@@ -44,12 +44,15 @@ struct Pond {
     }
 };
 
+enum class Season : int { summer, autumn };
+
 struct SceneInput {
     float2 extent;  // size of the artwork: (1, 1) for a square, wider for a wide screen
     float2 cellsBeforeArtwork;
     float cellsAlongShortSide;
     uint clock;  // goes round once every 24 hours, using the whole range of a uint
     float hour;  // the real time of day, from 0 to 24
+    Season season;
     Pond pond;
 
     // Goes from 0 to 1 every so many seconds, or from 1 to 0 if seconds is negative.

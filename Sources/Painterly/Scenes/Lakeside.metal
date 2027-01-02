@@ -93,19 +93,25 @@ constant float trunkPlace = 0.925;
 constant float trunkFoot = 0.8;
 
 static Stroke paintFarSide(float2 p, float2 place, Daylight daylight, constant SceneInput &in) {
-    float3 colour = mix(float3(0.4, 0.57, 0.51), float3(0.25, 0.42, 0.37), smoothstep(0.2, 0.43, place.y));
+    bool isAutumn = in.season == Season::autumn;
+    float3 highSky = isAutumn ? float3(0.53, 0.48, 0.28) : float3(0.4, 0.57, 0.51);
+    float3 lowSky = isAutumn ? float3(0.37, 0.34, 0.19) : float3(0.25, 0.42, 0.37);
+    float3 colour = mix(highSky, lowSky, smoothstep(0.2, 0.43, place.y));
     float3 goldenSky = mix(float3(0.34, 0.35, 0.46), float3(0.8, 0.6, 0.42), smoothstep(0.2, 0.47, place.y));
     colour = mix(colour, goldenSky, daylight.skyGold);
     float crowns = 0.018 * noise(p * 13.0).x + 0.012 * noise(p * 38.0).y;
     float trees = smoothstep(-0.01, 0.01, place.y - farShore + 0.115 + crowns);
     float leafiness = 0.5 + 0.5 * noise(p * float2(40.0, 17.0)).z;
-    float3 wood = mix(float3(0.1, 0.22, 0.2), float3(0.17, 0.32, 0.28), leafiness);
+    float3 wood = isAutumn
+        ? mix(float3(0.07, 0.16, 0.06), float3(0.17, 0.24, 0.1), leafiness)
+        : mix(float3(0.1, 0.22, 0.2), float3(0.17, 0.32, 0.28), leafiness);
     wood = mix(wood, wood * float3(1.9, 1.0, 1.0), daylight.skyGold);
     colour = mix(colour, wood, trees);
 
+    float3 haze = isAutumn ? float3(0.5, 0.46, 0.32) : float3(0.44, 0.58, 0.54);
     float mist = smoothstep(farShore - 0.065, farShore - 0.012, place.y);
     mist *= 0.85 + 0.3 * noise(p * float2(7.0, 30.0)).x;
-    colour = mix(colour, mix(float3(0.44, 0.58, 0.54), float3(0.8, 0.58, 0.44), daylight.skyGold), 0.8 * mist);
+    colour = mix(colour, mix(haze, float3(0.8, 0.58, 0.44), daylight.skyGold), 0.8 * mist);
     float shoreLine = smoothstep(0.012, 0.004, abs(place.y - farShore + 0.008));
     colour = mix(colour, mix(float3(0.56, 0.62, 0.68), float3(1.0, 0.8, 0.6), daylight.skyGold), 0.6 * shoreLine);
     return Stroke{colour, 0.9, 0.7, 0.4 * noise(p * 15.0).w, 0.1};
@@ -123,6 +129,7 @@ static Stroke paintLake(float2 p, float2 place, Daylight daylight, constant Scen
     float3 colour = mix(float3(0.28, 0.46, 0.42), float3(0.24, 0.58, 0.58), open);
     float deep = smoothstep(0.35, 1.0, depth + 0.5 * abs(place.x - 0.36) - 0.1 + 0.15 * swell);
     colour = mix(colour, float3(0.1, 0.39, 0.45), 0.9 * deep);
+    if (in.season == Season::autumn) colour *= float3(0.78, 0.84, 0.88);
     float nearby = smoothstep(0.0, 0.8, depth + 0.15 * swell);
     float3 goldenWater = mix(float3(0.62, 0.48, 0.42), float3(0.13, 0.26, 0.36), nearby);
     colour = mix(colour, goldenWater, 0.85 * daylight.skyGold);
@@ -166,12 +173,38 @@ static float rayLight(float2 p, constant SceneInput &in) {
     return light * dust * smoothstep(0.95, 0.4, p.y / in.extent.y);
 }
 
-static float3 leafColour(float light) {
-    float3 colour = mix(float3(0.045, 0.09, 0.05), float3(0.12, 0.23, 0.08), smoothstep(0.0, 0.2, light));
-    colour = mix(colour, float3(0.25, 0.4, 0.11), smoothstep(0.15, 0.42, light));
-    colour = mix(colour, float3(0.48, 0.6, 0.15), smoothstep(0.38, 0.62, light));
-    colour = mix(colour, float3(0.71, 0.83, 0.27), smoothstep(0.58, 0.85, light));
-    return mix(colour, float3(0.95, 1.0, 0.48), smoothstep(0.85, 1.15, light));
+struct Ramp {
+    float3 colours[6];
+
+    float3 at(float light) constant {
+        float3 colour = mix(colours[0], colours[1], smoothstep(0.0, 0.2, light));
+        colour = mix(colour, colours[2], smoothstep(0.15, 0.42, light));
+        colour = mix(colour, colours[3], smoothstep(0.38, 0.62, light));
+        colour = mix(colour, colours[4], smoothstep(0.58, 0.85, light));
+        return mix(colour, colours[5], smoothstep(0.85, 1.15, light));
+    }
+};
+
+constant Ramp greenLeaves = {{
+    float3(0.045, 0.09, 0.05), float3(0.12, 0.23, 0.08), float3(0.25, 0.4, 0.11),
+    float3(0.48, 0.6, 0.15), float3(0.71, 0.83, 0.27), float3(0.95, 1.0, 0.48),
+}};
+constant Ramp autumnLeaves = {{
+    float3(0.15, 0.055, 0.03), float3(0.35, 0.11, 0.04), float3(0.62, 0.22, 0.06),
+    float3(0.88, 0.42, 0.12), float3(0.98, 0.6, 0.2), float3(1.0, 0.82, 0.42),
+}};
+constant Ramp autumnGrass = {{
+    float3(0.075, 0.075, 0.04), float3(0.17, 0.17, 0.065), float3(0.36, 0.33, 0.11),
+    float3(0.62, 0.54, 0.17), float3(0.85, 0.73, 0.25), float3(1.0, 0.9, 0.42),
+}};
+
+static float3 leafColour(float light, constant SceneInput &in) {
+    return in.season == Season::autumn ? autumnLeaves.at(light) : greenLeaves.at(light);
+}
+
+static float3 grassColour(float light, float4 blade, constant SceneInput &in) {
+    if (in.season != Season::autumn) return greenLeaves.at(light);
+    return mix(autumnGrass.at(light), greenLeaves.at(light), 0.25 * smoothstep(0.55, 0.9, blade.w));
 }
 
 static float canopyEdge(float x) {
@@ -203,7 +236,7 @@ static Stroke paintCanopy(Stroke stroke, float2 p, float2 place, Daylight daylig
 
     light += 0.11 * sprays.y + 0.13 * (chance.y - 0.5) + 0.05 * sway(3.7, 2.0 * M_PI_F * chance.w, in);
     light += chance.z > 0.975 ? 0.25 : 0.0;
-    float3 colour = leafColour(light);
+    float3 colour = leafColour(light, in);
     if (chance.z < 0.05) colour = mix(colour, float3(0.8, 0.7, 0.42), 0.6 * smoothstep(0.55, 0.9, light));
 
     float twig = abs(noise(q * float2(8.0, 15.0) + 11.0).x) + 0.25 * chance.w;
@@ -211,7 +244,7 @@ static Stroke paintCanopy(Stroke stroke, float2 p, float2 place, Daylight daylig
     colour = mix(colour, float3(0.2, 0.16, 0.09), 0.8 * twigs);
 
     float gaps = gapsInCanopy(place) + 0.25 * sprays.w + 0.5 * (chance.x - 0.5);
-    colour = mix(colour, leafColour(0.9), 0.6 * smoothstep(0.1, 0.6, gaps));
+    colour = mix(colour, leafColour(0.9, in), 0.6 * smoothstep(0.1, 0.6, gaps));
     float3 sky = mix(float3(0.72, 0.93, 0.84), float3(0.95, 0.85, 0.72), daylight.skyGold);
     sky *= 1.0 - 0.3 * daylight.night;
     colour = mix(colour, sky, smoothstep(0.58, 0.66, gaps));
@@ -245,7 +278,7 @@ static Stroke paintHangingLeaves(Stroke stroke, float2 p, float2 place, constant
         float along = (place.y - canopyEdge(x) + 0.05) / (reach + 0.05);
         if (along < 0.0 || along > 1.0 || reach < 0.01) continue;
 
-        Stroke stem{leafColour(0.42), 0.95, 0.5, M_PI_2_F, 0.0};
+        Stroke stem{leafColour(0.42, in), 0.95, 0.5, M_PI_2_F, 0.0};
         float fromStem = abs(stillX - home) * in.cellsAlongShortSide;
         stroke = paintOver(stroke, stem, 0.7 * smoothstep(1.0, 0.2, fromStem));
 
@@ -258,7 +291,7 @@ static Stroke paintHangingLeaves(Stroke stroke, float2 p, float2 place, constant
         fromLeaf.x -= 0.5 * side * fromLeaf.y;
         float away = length(fromLeaf / (float2(0.0045, 0.0075) + 0.25 / in.cellsAlongShortSide));
         float light = 0.68 + 0.2 * (chance.w - 0.5) + 0.4 * (leaf.z - 0.5) - 0.1 * row + 0.1 * along;
-        float3 colour = mix(leafColour(light), float3(0.84, 0.72, 0.45), leaf.x < 0.1 ? 0.7 : 0.0);
+        float3 colour = mix(leafColour(light, in), float3(0.84, 0.72, 0.45), leaf.x < 0.1 ? 0.7 : 0.0);
         Stroke leaves{colour, 0.85, 0.68, M_PI_2_F - 0.6 * side, 0.0};
         stroke = paintOver(stroke, leaves, smoothstep(1.15, 0.7, away));
     }
@@ -406,6 +439,7 @@ constant float tallestBlade = 0.08;
 
 static Stroke paintGrass(Stroke stroke, float2 p, float firstRoot, float rootLimit, constant SceneInput &in) {
     float4 chance = chancesForStroke(p, in);
+    bool isFallenLeaf = in.season == Season::autumn && chance.w > 0.985;
     for (float row = ceil(p.y / grassRowGap); row * grassRowGap < p.y + tallestBlade; row++) {
         float ground = row * grassRowGap;
         if (ground < firstRoot || ground >= rootLimit) continue;
@@ -437,24 +471,50 @@ static Stroke paintGrass(Stroke stroke, float2 p, float firstRoot, float rootLim
         light += 0.15 * clump.x + 0.55 * (blade.y - 0.5) + 0.18 * (chance.y - 0.5) + 0.3 * gust * along;
         light *= groundLight(float2(root, ground), in);
         float angle = M_PI_2_F + asin(turned) + 0.2 * (blade.z - 0.5);
-        Stroke grass{leafColour(light), 0.95, 0.5 + 0.15 * chance.z, angle, 0.0};
+        Stroke grass{grassColour(light, blade, in), 0.95, 0.5 + 0.15 * chance.z, angle, 0.0};
+        if (isFallenLeaf) grass = Stroke{autumnLeaves.at(light + 0.15), 0.8, 0.6, chance.x - 0.5, 0.0};
         stroke = paintOver(stroke, grass, shape);
     }
     return stroke;
 }
 
+struct FallingLeaf {
+    float2 start;
+    float2 end;
+    float seconds;
+    float headStart;
+    float maxTurn;
+    float light;
+};
+
+static FallingLeaf fallingLeaf(int i, constant SceneInput &in) {
+    if (in.season == Season::autumn) {
+        float4 chance = chances(float2(i, 90.0));
+        float across = 1.1 * chance.z - 0.15;
+        // These leaves start below the canopy and turn less than an eighth of a turn each way. Otherwise
+        // paintOver would make strokes flip where they overlap the canopy or each other.
+        float2 start = float2(across, canopyEdge(across) + 0.07);
+        float2 end = float2(start.x + 0.08 + 0.12 * chance.w, 0.78 + 0.2 * chance.w);
+        return FallingLeaf{start, end, 14.0 + 12.0 * chance.x, chance.y, 0.7, 0.85};
+    }
+    const float seconds[] = {17.0, 23.0, 31.0};
+    return FallingLeaf{float2(0.3 + 0.17 * i, 0.27), float2(0.42 + 0.14 * i, 0.9), seconds[i], 0.0, 2.0, 0.72};
+}
+
 static Stroke paintFallingLeaves(Stroke stroke, float2 p, constant SceneInput &in) {
     if (!fallingLeaves) return stroke;
-    const float seconds[] = {17.0, 23.0, 31.0};
-    for (int i = 0; i < 3; i++) {
-        float fallen = in.loop(seconds[i]);
-        float2 leaf = mix(float2(0.3 + 0.17 * i, 0.27), float2(0.42 + 0.14 * i, 0.9), fallen) * in.extent;
-        leaf.x += 0.03 * sway(seconds[i] / 5.0, i, in);
-        float seen = smoothstep(0.0, 0.05, fallen) * smoothstep(1.0, 0.95, fallen);
-        float turned = 2.0 * sway(seconds[i] / 7.0, i, in);
+    int count = in.season == Season::autumn ? 24 : 3;
+    for (int i = 0; i < count; i++) {
+        FallingLeaf leaf = fallingLeaf(i, in);
+        float fallen = fract(in.loop(leaf.seconds) + leaf.headStart);
+        float2 middle = mix(leaf.start, leaf.end, fallen) * in.extent;
         float size = max(0.006, 1.1 / in.cellsAlongShortSide);
-        Stroke falling{leafColour(0.72 + 0.15 * sin(turned)), 0.9, 0.55, turned, 0.0};
-        stroke = paintOver(stroke, falling, seen * smoothstep(1.0, 0.4, distance(p, leaf) / size));
+        if (abs(p.y - middle.y) > size) continue;
+        middle.x += 0.03 * sway(leaf.seconds / 5.0, i, in);
+        float seen = smoothstep(0.0, 0.05, fallen) * smoothstep(1.0, 0.95, fallen);
+        float turned = leaf.maxTurn * sway(leaf.seconds / 7.0, i, in);
+        Stroke falling{leafColour(leaf.light + 0.15 * sin(turned), in), 0.9, 0.55, turned, 0.0};
+        stroke = paintOver(stroke, falling, seen * smoothstep(1.0, 0.4, distance(p, middle) / size));
     }
     return stroke;
 }
@@ -463,7 +523,8 @@ Stroke scene(float2 p, constant SceneInput &in) {
     float2 place = p / in.extent;
     Daylight daylight = daylightAt(in.hour);
     Stroke stroke = place.y < farShore ? paintFarSide(p, place, daylight, in) : paintLake(p, place, daylight, in);
-    stroke.colour += mix(float3(0.17, 0.21, 0.18), float3(0.34, 0.24, 0.12), daylight.skyGold) * rayLight(p, in);
+    float3 sunbeam = in.season == Season::autumn ? float3(0.23, 0.17, 0.12) : float3(0.17, 0.21, 0.18);
+    stroke.colour += mix(sunbeam, float3(0.34, 0.24, 0.12), daylight.skyGold) * rayLight(p, in);
     stroke.colour += float3(0.35, 0.4, 0.33) * glow((place - float2(0.5, 0.2)) / float2(0.07, 0.025));
     stroke = paintHangingLeaves(stroke, p, place, in);
     float foot = trunkFoot * in.extent.y;

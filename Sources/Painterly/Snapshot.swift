@@ -14,6 +14,7 @@ struct Snapshot {
     var screen: SIMD2<Int>?
     var seconds = 0.0
     var hour = TimeOfDay.noon
+    var season = Season.summer
 
     func render() throws -> CGImage {
         let device = try Renderer.defaultDevice()
@@ -42,7 +43,7 @@ struct Snapshot {
 
         let renderer = Renderer(device: device, scene: compiled)
         renderer.movePond(in: layout, to: seconds, catchingUp: Self.longestSwim)
-        renderer.draw(layout, seconds: seconds, hour: hour, to: target, using: commands)
+        renderer.draw(layout, seconds: seconds, hour: hour, season: season, to: target, using: commands)
         let blit = commands.makeBlitCommandEncoder()!
         blit.copy(
             from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(),

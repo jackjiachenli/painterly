@@ -16,6 +16,7 @@ let usage = """
       --seconds N       How far into the animation (default 0). Fish swim for
                         \(Int(Snapshot.longestSwim)) seconds at most, so later ones show them in the same place
       --hour N          The time of day, from 0 to 24, for scenes that follow it (default 12)
+      --season NAME     summer or autumn, for scenes that follow it (default summer)
       --output FILE     Where to save the PNG (default snapshots/SCENE.png)
     """
 
@@ -30,6 +31,7 @@ struct SnapshotCommand {
         var screen: SIMD2<Int>?
         var seconds = 0.0
         var hour = TimeOfDay.noon
+        var season = Season.summer
         var output: String?
 
         var remaining = arguments[...]
@@ -53,6 +55,12 @@ struct SnapshotCommand {
                 seconds = try Self.number(value, in: 0...1e9, for: option)
             case "--hour":
                 hour = try Self.number(value, in: 0...24, for: option)
+            case "--season":
+                guard let named = Season(rawValue: value.lowercased()) else {
+                    let names = Season.allCases.map(\.rawValue).joined(separator: " or ")
+                    throw Failure("--season needs \(names), not \"\(value)\".")
+                }
+                season = named
             case "--output":
                 output = value
             default:
@@ -62,7 +70,8 @@ struct SnapshotCommand {
 
         let scene = try Scene.find(sceneName)
         snapshot = Snapshot(
-            scene: scene, turnedOff: turnedOff, size: size, screen: screen, seconds: seconds, hour: hour)
+            scene: scene, turnedOff: turnedOff, size: size, screen: screen, seconds: seconds, hour: hour,
+            season: season)
         self.output = URL(filePath: output ?? "snapshots/\(scene.name).png")
     }
 

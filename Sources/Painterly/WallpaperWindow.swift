@@ -116,7 +116,8 @@ final class WallpaperView: NSView {
     func draw(at timestamp: CFTimeInterval) {
         guard let drawable = metalLayer.nextDrawable(), let commands = commandQueue.makeCommandBuffer() else { return }
         renderer.draw(
-            layout, seconds: sceneTime(timestamp), hour: TimeOfDay.hour(), to: drawable.texture, using: commands)
+            layout, seconds: sceneTime(timestamp), hour: TimeOfDay.hour(), season: Settings.season, to: drawable.texture,
+            using: commands)
         commands.present(drawable)
         commands.commit()
     }

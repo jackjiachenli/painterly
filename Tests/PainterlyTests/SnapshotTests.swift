@@ -99,9 +99,12 @@ private func drawnCell(_ stroke: String) throws -> [String] {
     #expect(try gap(1.0) / gap(0.25) > 5)
 }
 
-private func isTrue(_ condition: String, at seconds: Double, hour: Double = 12) throws -> Bool {
+private func isTrue(
+    _ condition: String, at seconds: Double, hour: Double = 12, season: Season = .summer
+) throws -> Bool {
     let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(\(condition))}; }")
-    return try pixel(Snapshot(scene: scene, size: .square(points: 120), seconds: seconds, hour: hour).render(), 52, 52)[0] == 255
+    let snapshot = Snapshot(scene: scene, size: .square(points: 120), seconds: seconds, hour: hour, season: season)
+    return try pixel(snapshot.render(), 52, 52)[0] == 255
 }
 
 @Test func loopsGoRoundInTheTimeAsked() throws {
@@ -122,11 +125,23 @@ private func isTrue(_ condition: String, at seconds: Double, hour: Double = 12) 
     #expect(try isTrue("in.hour == 17.5", at: 0, hour: 17.5))
 }
 
-@Test func bundledScenesDoNotJumpWhenTheClockGoesRound() throws {
+@Test(arguments: Season.allCases) func scenesAreToldTheSeason(season: Season) throws {
+    #expect(try isTrue("in.season == Season::\(season)", at: 0, season: season))
+}
+
+@Test func lakesideFollowsTheSeason() throws {
+    let pictures = try Season.allCases.map {
+        try Snapshot(scene: .named("Lakeside"), size: .square(points: 120), season: $0).render().dataProvider!.data! as Data
+    }
+    #expect(Set(pictures).count == Season.allCases.count)
+}
+
+@Test(arguments: Season.allCases) func bundledScenesDoNotJumpWhenTheClockGoesRound(season: Season) throws {
     for scene in try Scene.bundled() {
         func change(from start: Double, to end: Double) throws -> Int {
             let frames = try [start, end].map {
-                try Snapshot(scene: scene, size: .square(points: 240), seconds: $0).render().dataProvider!.data! as Data
+                try Snapshot(scene: scene, size: .square(points: 240), seconds: $0, season: season)
+                    .render().dataProvider!.data! as Data
             }
             return zip(frames[0], frames[1]).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
         }
@@ -159,13 +174,17 @@ private func isTrue(_ condition: String, at seconds: Double, hour: Double = 12) 
 }
 
 @Test func commandReadsItsOptions() throws {
-    let arguments = ["--scene", "dusk", "--size", "fill", "--screen", "1470x956", "--seconds", "2.5", "--hour", "17.5"]
+    let arguments = [
+        "--scene", "dusk", "--size", "fill", "--screen", "1470x956", "--seconds", "2.5", "--hour", "17.5",
+        "--season", "Autumn",
+    ]
     let command = try SnapshotCommand(arguments: arguments)
     #expect(command.snapshot.scene.name == "Dusk")
     #expect(command.snapshot.size == .fillScreen)
     #expect(command.snapshot.screen == SIMD2(1470, 956))
     #expect(command.snapshot.seconds == 2.5)
     #expect(command.snapshot.hour == 17.5)
+    #expect(command.snapshot.season == .autumn)
     #expect(command.output.path.hasSuffix("snapshots/Dusk.png"))
 }
 
@@ -184,6 +203,7 @@ private func isTrue(_ condition: String, at seconds: Double, hour: Double = 12) 
     (["--size", "5"], "needs a number"),
     (["--screen", "1470"], "1470x956"),
     (["--hour", "25"], "needs a number"),
+    (["--season", "monsoon"], "summer or autumn"),
     (["--screen", "x"], "needs a number"),
     (["--scene", "Nowhere"], "no scene called Nowhere"),
     (["--colour", "red"], "Unknown option --colour"),

@@ -11,6 +11,10 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "scene") }
     }
 
+    static var season: Season {
+        UserDefaults.standard.string(forKey: "season").flatMap(Season.init) ?? .summer
+    }
+
     static func turnedOff(in scene: Scene) -> Set<String> {
         Set(turnedOff[scene.nameOrPath] ?? [])
     }
