@@ -2,7 +2,6 @@ constant bool ropeSwing [[function_constant(0)]];
 constant bool lightRays [[function_constant(1)]];
 constant bool hangingLeaves [[function_constant(2)]];
 constant bool fallingLeaves [[function_constant(3)]];
-constant bool timeOfDay [[function_constant(4)]];
 
 static uint2 scramble(uint2 v) {
     v = v * 1664525u + 1013904223u;
@@ -74,7 +73,6 @@ struct Daylight {
 };
 
 static Daylight daylightAt(float hour) {
-    if (!timeOfDay) return Daylight{0.0, 0.0, 0.0};
     float sunrise = smoothstep(5.0, 6.5, hour) * smoothstep(10.0, 6.5, hour);
     float sunset = smoothstep(15.0, 17.5, hour) * smoothstep(19.5, 17.5, hour);
     float gold = max(0.55 * sunrise, sunset);

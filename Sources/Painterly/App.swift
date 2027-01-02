@@ -20,6 +20,7 @@ final class App: NSObject, NSApplicationDelegate {
         wallpaper.frameRate = Settings.frameRate
         wallpaper.size = Settings.size
         wallpaper.season = Settings.season
+        wallpaper.timeOfDay = Settings.timeOfDay
         let menu = StatusMenu(wallpaper: wallpaper)
         statusMenu = menu
         wallpaper.followLowPowerMode()

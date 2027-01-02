@@ -11,6 +11,8 @@ final class StatusMenu: NSObject {
     private let sizeSlider = NSSlider()
     private let seasonItem = NSMenuItem(title: "Season", action: nil, keyEquivalent: "")
     private let seasonMenu = NSMenu()
+    private let timeOfDayItem = NSMenuItem(title: "Time of Day", action: nil, keyEquivalent: "")
+    private let timeOfDayMenu = NSMenu()
     private let frameRateMenu = NSMenu()
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleOpenAtLogin), keyEquivalent: "")
 
@@ -21,7 +23,8 @@ final class StatusMenu: NSObject {
 
         sceneMenu.delegate = self
         fillSizeMenu()
-        fillSeasonMenu()
+        fill(seasonMenu, automatic: "By Date", chosen: wallpaper.season, action: #selector(chooseSeason))
+        fill(timeOfDayMenu, automatic: "By Clock", chosen: wallpaper.timeOfDay, action: #selector(chooseTimeOfDay))
         for rate in FrameRate.allCases.reversed() {
             let item = NSMenuItem(title: "\(rate.rawValue) fps", action: #selector(chooseFrameRate), keyEquivalent: "")
             item.target = self
@@ -38,6 +41,8 @@ final class StatusMenu: NSObject {
         menu.addItem(withTitle: "Size", action: nil, keyEquivalent: "").submenu = sizeMenu
         seasonItem.submenu = seasonMenu
         menu.addItem(seasonItem)
+        timeOfDayItem.submenu = timeOfDayMenu
+        menu.addItem(timeOfDayItem)
         let frameRateItem = menu.addItem(withTitle: "Frame Rate", action: nil, keyEquivalent: "")
         frameRateItem.submenu = frameRateMenu
         menu.addItem(.separator())
@@ -168,31 +173,37 @@ final class StatusMenu: NSObject {
         }
     }
 
-    private func fillSeasonMenu() {
-        addSeason("By Date", nil)
-        seasonMenu.addItem(.separator())
-        for season in Season.allCases {
-            addSeason(season.rawValue.capitalized, season)
+    private func fill<Choice: CaseIterable & RawRepresentable<String> & Equatable>(
+        _ menu: NSMenu, automatic: String, chosen: Choice?, action: Selector
+    ) {
+        menu.addItem(withTitle: automatic, action: action, keyEquivalent: "")
+        menu.addItem(.separator())
+        for choice in Choice.allCases {
+            let item = menu.addItem(withTitle: choice.rawValue.capitalized, action: action, keyEquivalent: "")
+            item.representedObject = choice
         }
-        showSeason()
+        for item in menu.items {
+            item.target = self
+        }
+        tick(chosen, in: menu)
     }
 
-    private func addSeason(_ title: String, _ season: Season?) {
-        let item = seasonMenu.addItem(withTitle: title, action: #selector(chooseSeason), keyEquivalent: "")
-        item.target = self
-        item.representedObject = season
+    private func tick<Choice: Equatable>(_ chosen: Choice?, in menu: NSMenu) {
+        for item in menu.items where !item.isSeparatorItem {
+            item.state = item.representedObject as? Choice == chosen ? .on : .off
+        }
     }
 
     @objc private func chooseSeason(_ item: NSMenuItem) {
         wallpaper.season = item.representedObject as? Season
         Settings.season = wallpaper.season
-        showSeason()
+        tick(wallpaper.season, in: seasonMenu)
     }
 
-    private func showSeason() {
-        for item in seasonMenu.items where !item.isSeparatorItem {
-            item.state = item.representedObject as? Season == wallpaper.season ? .on : .off
-        }
+    @objc private func chooseTimeOfDay(_ item: NSMenuItem) {
+        wallpaper.timeOfDay = item.representedObject as? TimeOfDay
+        Settings.timeOfDay = wallpaper.timeOfDay
+        tick(wallpaper.timeOfDay, in: timeOfDayMenu)
     }
 
     @objc private func chooseFrameRate(_ item: NSMenuItem) {
@@ -237,6 +248,7 @@ extension StatusMenu: NSMenuDelegate {
             updateSizeMenu()
         } else {
             seasonItem.isHidden = !wallpaper.usesSeasons
+            timeOfDayItem.isHidden = !wallpaper.usesTimeOfDay
             // macOS gives Quit an icon, and puts ticks in a column of their own beside it. Using an
             // image for the tick lines the two up.
             let isOn = SMAppService.mainApp.status == .enabled

@@ -28,6 +28,16 @@ import Testing
     #expect(Settings.season == nil)
 }
 
+@Test func timeOfDayIsRememberedAndFollowsTheClockAtFirst() {
+    defer { UserDefaults.standard.removeObject(forKey: "timeOfDay") }
+    #expect(Settings.timeOfDay == nil)
+
+    for time in TimeOfDay.allCases + [nil] {
+        Settings.timeOfDay = time
+        #expect(Settings.timeOfDay == time)
+    }
+}
+
 @Test func turnedOffOptionsAreRememberedForEachScene() throws {
     defer { UserDefaults.standard.removeObject(forKey: "turnedOff") }
     let dusk = try Scene.named("Dusk")

@@ -3,7 +3,6 @@ constant bool willow [[function_constant(1)]];
 constant bool rosettes [[function_constant(2)]];
 constant bool duckweed [[function_constant(3)]];
 constant bool waterWeed [[function_constant(4)]];
-constant bool timeOfDay [[function_constant(5)]];
 
 static uint2 scramble(uint2 v) {
     v = v * 1664525u + 1013904223u;
@@ -452,7 +451,6 @@ struct Daylight {
 };
 
 static Daylight daylight(float hour) {
-    if (!timeOfDay) return Daylight{0.0, 0.0};
     float sunrise = smoothstep(5.0, 6.5, hour) * smoothstep(10.0, 6.5, hour);
     float sunset = smoothstep(15.0, 17.5, hour) * smoothstep(19.5, 17.5, hour);
     return Daylight{max(0.55 * sunrise, sunset), smoothstep(6.8, 5.0, hour) + smoothstep(17.5, 19.5, hour)};

@@ -17,6 +17,12 @@ enum Settings {
         set { UserDefaults.standard.set(newValue?.rawValue, forKey: "season") }
     }
 
+    /// Nothing means the time of day follows the clock.
+    static var timeOfDay: TimeOfDay? {
+        get { UserDefaults.standard.string(forKey: "timeOfDay").flatMap(TimeOfDay.init) }
+        set { UserDefaults.standard.set(newValue?.rawValue, forKey: "timeOfDay") }
+    }
+
     static func turnedOff(in scene: Scene) -> Set<String> {
         Set(turnedOff[scene.nameOrPath] ?? [])
     }

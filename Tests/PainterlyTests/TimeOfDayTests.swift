@@ -63,6 +63,13 @@ import Testing
     #expect(try timeOfYear(in: "Koi Pond") != TimeOfYear(season: .winter, progress: 0.5))
 }
 
+@Test(arguments: [("Dusk", false, false), ("Koi Pond", false, true), ("Lakeside", true, true)])
+@MainActor func menusOnlyOfferWhatTheSceneUses(name: String, seasons: Bool, timeOfDay: Bool) throws {
+    let wallpaper = try Wallpaper(scene: .named(name), turnedOff: [])
+    #expect(wallpaper.usesSeasons == seasons)
+    #expect(wallpaper.usesTimeOfDay == timeOfDay)
+}
+
 @Test(arguments: [(Season.summer, Season.autumn), (.autumn, .winter), (.winter, .spring), (.spring, .summer)])
 func eachSeasonEndsLikeTheNextOneStarts(season: Season, next: Season) throws {
     for hour in [4.0, 7, 12, 19] {
@@ -84,8 +91,8 @@ func eachSeasonEndsLikeTheNextOneStarts(season: Season, next: Season) throws {
 
 @Test(arguments: ["Koi Pond", "Lakeside"])
 func scenesFollowTheTimeOfDayWithoutJumping(name: String) throws {
-    func picture(at hour: Double, without turnedOff: Set<String> = []) throws -> Data {
-        try Snapshot(scene: .named(name), turnedOff: turnedOff, size: .square(points: 120), seconds: 1, hour: hour)
+    func picture(at hour: Double) throws -> Data {
+        try Snapshot(scene: .named(name), size: .square(points: 120), seconds: 1, hour: hour)
             .render().dataProvider!.data! as Data
     }
     func clockHour(_ sunHour: Double) -> Double {
@@ -99,7 +106,6 @@ func scenesFollowTheTimeOfDayWithoutJumping(name: String) throws {
     #expect(biggestChange(noon, evening) > 50)
     #expect(biggestChange(noon, midnight) > 50)
     #expect(try picture(at: 24) == midnight)
-    #expect(try picture(at: 0, without: ["timeOfDay"]) == picture(at: 12, without: ["timeOfDay"]))
 
     for hour in [5, 6, 6.5, 6.8, 10, 15, 17.5, 18, 19.5].map(clockHour) {
         #expect(try biggestChange(picture(at: hour - 0.01), picture(at: hour + 0.01)) < 10, "\(hour)")

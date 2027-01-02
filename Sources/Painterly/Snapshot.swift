@@ -43,7 +43,9 @@ struct Snapshot {
 
         let renderer = Renderer(device: device, scene: compiled)
         renderer.movePond(in: layout, to: seconds, catchingUp: Self.longestSwim)
-        renderer.draw(layout, seconds: seconds, hour: hour, timeOfYear: timeOfYear, to: target, using: commands)
+        renderer.draw(
+            layout, seconds: seconds, sunHour: timeOfYear.sunHour(at: hour), timeOfYear: timeOfYear, to: target,
+            using: commands)
         let blit = commands.makeBlitCommandEncoder()!
         blit.copy(
             from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(),

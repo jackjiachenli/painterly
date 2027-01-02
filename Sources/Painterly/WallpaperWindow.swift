@@ -40,7 +40,7 @@ final class WallpaperView: NSView {
 
     init(
         screen: NSScreen, device: MTLDevice, scene: CompiledScene, size: ArtworkSize, season: Season?,
-        sceneTime: @escaping (CFTimeInterval) -> Double
+        timeOfDay: TimeOfDay?, sceneTime: @escaping (CFTimeInterval) -> Double
     ) throws {
         guard let commandQueue = device.makeCommandQueue() else {
             throw Failure("Can't start drawing with Metal.")
@@ -51,6 +51,7 @@ final class WallpaperView: NSView {
         self.sceneTime = sceneTime
         self.size = size
         self.season = season
+        self.timeOfDay = timeOfDay
         renderer = Renderer(device: device, scene: scene)
 
         let scale = screen.backingScaleFactor
@@ -95,6 +96,10 @@ final class WallpaperView: NSView {
         didSet { drawIfStopped() }
     }
 
+    var timeOfDay: TimeOfDay? {
+        didSet { drawIfStopped() }
+    }
+
     private func drawIfStopped() {
         if frameRate == nil { draw(at: CACurrentMediaTime()) }
     }
@@ -120,8 +125,10 @@ final class WallpaperView: NSView {
 
     func draw(at timestamp: CFTimeInterval) {
         guard let drawable = metalLayer.nextDrawable(), let commands = commandQueue.makeCommandBuffer() else { return }
+        let timeOfYear = scene.timeOfYear(in: season)
+        let sunHour = timeOfDay?.sunHour ?? timeOfYear.sunHour(at: TimeOfDay.hour())
         renderer.draw(
-            layout, seconds: sceneTime(timestamp), hour: TimeOfDay.hour(), timeOfYear: scene.timeOfYear(in: season),
+            layout, seconds: sceneTime(timestamp), sunHour: sunHour, timeOfYear: timeOfYear,
             to: drawable.texture, using: commands)
         commands.present(drawable)
         commands.commit()

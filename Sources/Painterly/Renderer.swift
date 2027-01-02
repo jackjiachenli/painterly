@@ -26,7 +26,7 @@ final class Renderer {
     }
 
     func draw(
-        _ layout: Layout, seconds: Double, hour: Double, timeOfYear: TimeOfYear, to target: MTLTexture,
+        _ layout: Layout, seconds: Double, sunHour: Double, timeOfYear: TimeOfYear, to target: MTLTexture,
         using commands: MTLCommandBuffer
     ) {
         let cells = cellTextures(size: layout.grid)
@@ -36,7 +36,7 @@ final class Renderer {
             cellsBeforeArtwork: SIMD2<Float>(layout.cellsBeforeArtwork),
             cellsAlongShortSide: Float(layout.cellsAlongShortSide),
             clock: clock(at: seconds),
-            hour: Float(timeOfYear.sunHour(at: hour)),
+            hour: Float(sunHour),
             season: Int32(Season.allCases.firstIndex(of: timeOfYear.season)!),
             seasonProgress: Float(timeOfYear.progress))
         // Long enough for the slowest frame rate, and too short to see the fish jump.

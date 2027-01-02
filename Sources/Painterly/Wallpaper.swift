@@ -28,6 +28,8 @@ final class Wallpaper {
 
     var usesSeasons: Bool { compiledScene.usesSeasons }
 
+    var usesTimeOfDay: Bool { compiledScene.usesTimeOfDay }
+
     func show(_ scene: Scene, turnedOff: Set<String>) throws {
         try show(CompiledScene(scene, turnedOff: turnedOff, device: device, canvasFormat: WallpaperView.pixelFormat))
     }
@@ -64,8 +66,8 @@ final class Wallpaper {
         for _ in 1...3 {
             guard let commands = queue.makeCommandBuffer() else { continue }
             renderer.draw(
-                layout, seconds: 0, hour: TimeOfDay.noon, timeOfYear: compiled.timeOfYear(in: season), to: target,
-                using: commands)
+                layout, seconds: 0, sunHour: TimeOfDay.day.sunHour, timeOfYear: compiled.timeOfYear(in: season),
+                to: target, using: commands)
             commands.commit()
             commands.waitUntilCompleted()
             if commands.error == nil, commands.gpuEndTime - commands.gpuStartTime < slowestFrame { return }
@@ -100,6 +102,14 @@ final class Wallpaper {
         }
     }
 
+    var timeOfDay: TimeOfDay? {
+        didSet {
+            for window in windows {
+                window.artwork.timeOfDay = timeOfDay
+            }
+        }
+    }
+
     func coverScreens() throws {
         // macOS also reports changes that don't matter here, such as the Dock moving.
         let shapes = NSScreen.screens.map { ScreenShape(frame: $0.frame, scale: $0.backingScaleFactor) }
@@ -112,7 +122,7 @@ final class Wallpaper {
         windows = try NSScreen.screens.map { screen in
             let artwork = try WallpaperView(
                 screen: screen, device: device, scene: compiledScene, size: size, season: season,
-                sceneTime: { [unowned self] in playback.seconds(at: $0) })
+                timeOfDay: timeOfDay, sceneTime: { [unowned self] in playback.seconds(at: $0) })
             return WallpaperWindow(screen: screen, artwork: artwork)
         }
         for window in windows {

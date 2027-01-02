@@ -22,6 +22,7 @@ struct CompiledScene {
     let canvasPipeline: MTLRenderPipelineState
     let usesPond: Bool
     let usesSeasons: Bool
+    let usesTimeOfDay: Bool
     private let library: MTLLibrary
 
     init(_ scene: Scene, turnedOff: Set<String>, device: MTLDevice, canvasFormat: MTLPixelFormat) throws {
@@ -37,6 +38,7 @@ struct CompiledScene {
         let source = text.trimmingPrefix("\u{FEFF}")
         usesPond = source.contains(".pond")
         usesSeasons = source.contains(".season")
+        usesTimeOfDay = source.contains(".hour")
 
         do {
             library = try device.makeLibrary(source: "\(prelude)\n#line 1 \"scene\"\n\(source)", options: nil)
