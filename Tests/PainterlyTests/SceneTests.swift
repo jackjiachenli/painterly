@@ -85,9 +85,10 @@ private let striped = """
     #expect(throws: Failure.self) { try middle(without: ["green"]) }
 }
 
-@Test func everyBuiltInOptionChangesThePicture() throws {
+@Test func everyOptionChangesThePicture() throws {
     let device = try Renderer.defaultDevice()
-    for scene in try Scene.bundled() {
+    let template = Scene(url: URL(filePath: #filePath).appending(path: "../../../docs/Template.metal").standardized)
+    for scene in try Scene.bundled() + [template] {
         func picture(without turnedOff: Set<String>) throws -> Data {
             try Snapshot(scene: scene, turnedOff: turnedOff, size: .square(points: 240), seconds: 5, hour: 20.5)
                 .render().dataProvider!.data! as Data
