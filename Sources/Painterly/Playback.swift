@@ -23,9 +23,28 @@ struct Playback {
 
     func isPlaying(onScreen index: Int) -> Bool { canPlay && !coveredScreens[index] }
 
+    var status: String {
+        if isPaused { return "Paused manually" }
+        guard canPlay, !coveredScreens.isEmpty else { return "Paused" }
+        let covered = coveredScreens.count(where: { $0 })
+        if covered == coveredScreens.count { return "Paused · Covered" }
+
+        var reasons: [String] = []
+        if covered > 0 {
+            reasons.append("\(covered)/\(coveredScreens.count) covered")
+        }
+        if effectiveFrameRate != frameRate {
+            let rate = "\(effectiveFrameRate.rawValue) fps"
+            reasons.append(covered > 0 ? rate : "\(rate) · Low Power")
+        }
+        return reasons.isEmpty ? "Playing" : reasons.joined(separator: " · ")
+    }
+
+    private var effectiveFrameRate: FrameRate { isLowPowerMode ? .low : frameRate }
+
     func frameRate(onScreen index: Int) -> FrameRate? {
         guard isPlaying(onScreen: index) else { return nil }
-        return isLowPowerMode ? .low : frameRate
+        return effectiveFrameRate
     }
 
     func seconds(at timestamp: CFTimeInterval) -> Double { clock.seconds(at: timestamp) }

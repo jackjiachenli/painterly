@@ -56,3 +56,42 @@ func eachReasonToStopFreezesTheDrawingAndTheClock(reason: WritableKeyPath<Playba
     playback.update(at: 1) { $0.isPaused = true }
     #expect(playback.frameRate(onScreen: 0) == nil)
 }
+
+@Test func statusTracksCoverageAcrossDisplays() {
+    var playback = playing(screens: 3)
+    #expect(playback.status == "Playing")
+    playback.update(at: 1) { $0.coveredScreens = [true, false, true] }
+    #expect(playback.status == "2/3 covered")
+    playback.update(at: 2) { $0.isLowPowerMode = true }
+    #expect(playback.status == "2/3 covered · 15 fps")
+    playback.update(at: 3) { $0.coveredScreens = [true, true, true] }
+    #expect(playback.status == "Paused · Covered")
+    playback.update(at: 4) { $0.isPaused = true }
+    #expect(playback.status == "Paused manually")
+}
+
+@Test func statusOnlyShowsLowPowerModeWhenItReducesTheRate() {
+    var playback = playing()
+    playback.update(at: 1) { $0.isLowPowerMode = true }
+    #expect(playback.status == "15 fps · Low Power")
+    playback.update(at: 2) { $0.frameRate = .low }
+    #expect(playback.status == "Playing")
+}
+
+@Test func statusIgnoresCoverageWhileChecksAreSuspended() {
+    var playback = playing()
+    playback.update(at: 1) { $0.coveredScreens = [true] }
+    playback.update(at: 2) { $0.isScreenLocked = true }
+    #expect(playback.status == "Paused")
+    playback.update(at: 3) {
+        $0.isScreenLocked = false
+        $0.isScreenAsleep = true
+    }
+    #expect(playback.status == "Paused")
+}
+
+@Test func noDisplaysShowPaused() {
+    var playback = playing(screens: 0)
+    playback.update(at: 1) { $0.isLowPowerMode = true }
+    #expect(playback.status == "Paused")
+}

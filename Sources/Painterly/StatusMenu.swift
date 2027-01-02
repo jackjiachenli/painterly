@@ -42,6 +42,16 @@ final class StatusMenu: NSObject {
         menu.delegate = self
         mistakeItem.target = self
         menu.addItem(mistakeItem)
+        let status = NSTextField(labelWithString: wallpaper.playbackStatus)
+        status.font = NSFont.menuFont(ofSize: 0)
+        status.textColor = .secondaryLabelColor
+        status.frame = NSRect(x: 14, y: 4, width: 164, height: 17)
+        let row = NSView(frame: NSRect(x: 0, y: 0, width: 192, height: 24))
+        row.addSubview(status)
+        let playbackItem = NSMenuItem()
+        playbackItem.view = row
+        wallpaper.playbackStatusChanged = { [weak status] in status?.stringValue = $0 }
+        menu.addItem(playbackItem)
         pauseItem.target = self
         menu.addItem(pauseItem)
         menu.addItem(withTitle: "Scene", action: nil, keyEquivalent: "").submenu = sceneMenu

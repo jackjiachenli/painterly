@@ -88,6 +88,9 @@ final class Wallpaper {
         throw Failure("\(compiled.scene.url.lastPathComponent) takes too long to draw. Look for loops that run too many times.")
     }
 
+    var playbackStatus: String { playback.status }
+    var playbackStatusChanged: ((String) -> Void)?
+
     var isPaused: Bool {
         get { playback.isPaused }
         set { update { $0.isPaused = newValue } }
@@ -161,11 +164,13 @@ final class Wallpaper {
     }
 
     func update(_ change: (inout Playback) -> Void) {
+        let previousStatus = playback.status
         playback.update(at: CACurrentMediaTime(), change)
         for (index, window) in windows.enumerated() {
             window.artwork.frameRate = playback.frameRate(onScreen: index)
         }
         keepChecking(playback.canPlay)
+        if playback.status != previousStatus { playbackStatusChanged?(playback.status) }
     }
 
     /// Apps need Accessibility permission to be told when other apps' windows move, so this
