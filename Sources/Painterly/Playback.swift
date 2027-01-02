@@ -11,7 +11,7 @@ struct Playback {
     var isScreenAsleep = false
     var isScreenLocked = false
     var coveredScreens: [Bool] = []
-    var frameRate = FrameRate.high
+    var frameRate = FrameRate.medium
     var isLowPowerMode = false
     private var clock: AnimationClock
 

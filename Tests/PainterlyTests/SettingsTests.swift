@@ -16,6 +16,16 @@ import Testing
     }
 }
 
+@Test func frameRateIsRememberedAndStartsAtThirty() {
+    defer { UserDefaults.standard.removeObject(forKey: "frameRate") }
+    #expect(Settings.frameRate == .medium)
+
+    for rate in FrameRate.allCases {
+        Settings.frameRate = rate
+        #expect(Settings.frameRate == rate)
+    }
+}
+
 @Test func seasonIsRememberedAndFollowsTheDateAtFirst() {
     defer { UserDefaults.standard.removeObject(forKey: "season") }
     #expect(Settings.season == nil)
