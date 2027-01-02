@@ -13,12 +13,13 @@ import Testing
     #expect(TimeOfDay.hour(at: early, in: calendar) == 3.5)
 }
 
-@Test func summerDaysAreLongerThanAutumnDays() {
+@Test func daysAreLongestInSummerAndShortestInWinter() {
     func hoursOfDaylight(in season: Season) -> Double {
         stride(from: 0, to: 24, by: 0.1).reduce(0) { $0 + ((6...18).contains(season.sunHour(at: $1)) ? 0.1 : 0) }
     }
     #expect(abs(hoursOfDaylight(in: .summer) - 15) < 0.2)
     #expect(abs(hoursOfDaylight(in: .autumn) - 11.5) < 0.2)
+    #expect(abs(hoursOfDaylight(in: .winter) - 10) < 0.2)
 }
 
 @Test(arguments: Season.allCases) func theSunNeverJumps(season: Season) {

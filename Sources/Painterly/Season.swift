@@ -1,12 +1,13 @@
 /// These must be in the same order as Season in Shaders/Scene.metal.
 enum Season: String, CaseIterable {
-    case summer, autumn
+    case summer, autumn, winter
 
     /// Typical clock times in the middle of the United States, to the nearest half hour.
     private var sun: (rises: Double, sets: Double) {
         switch self {
         case .summer: (5.5, 20.5)
         case .autumn: (7, 18.5)
+        case .winter: (7, 17)
         }
     }
 

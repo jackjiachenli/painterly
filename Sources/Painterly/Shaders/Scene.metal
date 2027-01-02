@@ -44,7 +44,7 @@ struct Pond {
     }
 };
 
-enum class Season : int { summer, autumn };
+enum class Season : int { summer, autumn, winter };
 
 struct SceneInput {
     float2 extent;  // size of the artwork: (1, 1) for a square, wider for a wide screen
