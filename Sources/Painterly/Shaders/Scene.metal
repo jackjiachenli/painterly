@@ -53,6 +53,7 @@ struct SceneInput {
     uint clock;  // goes round once every 24 hours, using the whole range of a uint
     float hour;  // the time of day, from 0 to 24, where the sun rises at 6 and sets at 18 in every season
     Season season;
+    float seasonProgress;  // 0 when the season starts, 1 when it ends
     Pond pond;
 
     // Goes from 0 to 1 every so many seconds, or from 1 to 0 if seconds is negative.

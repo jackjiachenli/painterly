@@ -81,11 +81,39 @@ static Daylight daylightAt(float hour) {
     return Daylight{gold, sqrt(gold), smoothstep(6.8, 5.0, hour) + smoothstep(17.5, 19.5, hour)};
 }
 
-static Stroke inDaylight(Stroke stroke, Daylight daylight, constant SceneInput &in) {
+// What the season does to the scene, from 0 to 1. Each season ends looking the way the next one starts.
+// Blossom is already 1 in winter, when the tree is bare and it can't be seen.
+struct Nature {
+    float canopy;  // how much of the tree is covered, in leaves or blossom
+    float blossom;  // how much of that is blossom, not leaves. The tree is a cherry, so flowers come first
+    float turned;  // how far the leaves and grass have turned from green to their autumn colours
+    float snow;
+
+    float leaflessness() const { return 1.0 - canopy * (1.0 - blossom); }
+};
+
+// Each change is steady and takes about six weeks.
+static Nature natureNow(constant SceneInput &in) {
+    float t = in.seasonProgress;
+    switch (in.season) {
+        case Season::summer: return Nature{1.0, 0.0, saturate((t - 0.9) / 0.55), 0.0};
+        case Season::autumn: return Nature{saturate((1.0 - t) / 0.45), 0.0, saturate((t + 0.1) / 0.55), 0.0};
+        case Season::winter: return Nature{0.0, 1.0, 1.0, saturate(min(t, 1.0 - t) / 0.45)};
+        case Season::spring:
+            return Nature{saturate(t / 0.45), saturate((1.0 - t) / 0.5), saturate(1.0 - t / 0.45), 0.0};
+    }
+}
+
+// Lets things change one after another as amount goes from 0 to 1, lowest order first.
+static float changed(float amount, float order) {
+    return saturate(6.0 * amount - 5.0 * order);
+}
+
+static Stroke inDaylight(Stroke stroke, Daylight daylight, Nature nature) {
     stroke.colour *= mix(float3(1.0), float3(1.0, 0.76, 0.58), daylight.gold);
     float brightness = dot(stroke.colour, float3(0.3, 0.59, 0.11));
     // Snow is so pale that it needs less light to stand out.
-    float3 moonlight = in.season == Season::winter ? float3(0.22, 0.31, 0.46) : float3(0.3, 0.46, 0.72);
+    float3 moonlight = mix(float3(0.3, 0.46, 0.72), float3(0.22, 0.31, 0.46), nature.snow);
     float3 moonlit = mix(stroke.colour, float3(brightness), 0.65) * moonlight;
     stroke.colour = mix(stroke.colour, moonlit, daylight.night);
     return stroke;
@@ -109,41 +137,61 @@ struct Palette {
     float3 shallowWater;
     float3 openWater;
     float3 deepWater;
+    float clouds;
+    float sunOnWater;
 };
 
-// These are in the same order as Season.
+// How each season looks halfway through, in the same order as Season.
 constant Palette palettes[] = {
     {
         float3(0.4, 0.57, 0.51), float3(0.25, 0.42, 0.37), float3(0.34, 0.35, 0.46),
         float3(0.1, 0.22, 0.2), float3(0.17, 0.32, 0.28), float3(0.44, 0.58, 0.54),
         float3(0.28, 0.46, 0.42), float3(0.24, 0.58, 0.58), float3(0.1, 0.39, 0.45),
+        0.0, 1.0,
     },
     {
         float3(0.53, 0.48, 0.28), float3(0.37, 0.34, 0.19), float3(0.34, 0.35, 0.46),
         float3(0.07, 0.16, 0.06), float3(0.17, 0.24, 0.1), float3(0.5, 0.46, 0.32),
         float3(0.2184, 0.3864, 0.3696), float3(0.1872, 0.4872, 0.5104), float3(0.078, 0.3276, 0.396),
+        0.0, 1.0,
     },
     {
         float3(0.72, 0.8, 0.88), float3(0.54, 0.6, 0.69), float3(0.5, 0.52, 0.66),
         float3(0.13, 0.17, 0.26), float3(0.21, 0.26, 0.35), float3(0.54, 0.61, 0.7),
         float3(0.42, 0.49, 0.57), float3(0.38, 0.45, 0.55), float3(0.19, 0.27, 0.37),
+        1.0, 0.3,
     },
     {
         float3(0.6, 0.75, 0.84), float3(0.48, 0.61, 0.66), float3(0.46, 0.44, 0.58),
         float3(0.12, 0.24, 0.16), float3(0.25, 0.38, 0.22), float3(0.55, 0.64, 0.62),
         float3(0.32, 0.48, 0.49), float3(0.26, 0.54, 0.6), float3(0.11, 0.36, 0.46),
+        1.0, 1.0,
     },
 };
 
-static Stroke paintFarSide(float2 p, float2 place, Daylight daylight, constant SceneInput &in) {
-    Palette palette = palettes[int(in.season)];
-    bool isWinter = in.season == Season::winter;
+static Palette paletteNow(constant SceneInput &in) {
+    float sinceMiddle = in.seasonProgress - 0.5;
+    int season = int(in.season);
+    Palette a = palettes[season];
+    Palette b = palettes[(season + (sinceMiddle < 0.0 ? 3 : 1)) % 4];
+    float t = abs(sinceMiddle);
+    return Palette{
+        mix(a.highSky, b.highSky, t), mix(a.lowSky, b.lowSky, t), mix(a.highGoldenSky, b.highGoldenSky, t),
+        mix(a.darkWood, b.darkWood, t), mix(a.lightWood, b.lightWood, t), mix(a.haze, b.haze, t),
+        mix(a.shallowWater, b.shallowWater, t), mix(a.openWater, b.openWater, t), mix(a.deepWater, b.deepWater, t),
+        mix(a.clouds, b.clouds, t), mix(a.sunOnWater, b.sunOnWater, t),
+    };
+}
+
+static Stroke paintFarSide(float2 p, float2 place, Daylight daylight, Nature nature, constant SceneInput &in) {
+    Palette palette = paletteNow(in);
     float3 colour = mix(palette.highSky, palette.lowSky, smoothstep(0.2, 0.43, place.y));
     float3 goldenSky = mix(palette.highGoldenSky, float3(0.8, 0.6, 0.42), smoothstep(0.2, 0.47, place.y));
     colour = mix(colour, goldenSky, daylight.skyGold);
-    if (isWinter || in.season == Season::spring) {
+    if (palette.clouds > 0.0) {
         float cloud = 0.6 * noise(p * float2(3.0, 6.0)).x + 0.4 * noise(p * float2(9.0, 16.0)).y;
-        colour *= 0.94 + 0.13 * cloud + 0.16 * glow((place - float2(0.2, 0.17)) / float2(0.3, 0.12));
+        float cloudy = 0.94 + 0.13 * cloud + 0.16 * glow((place - float2(0.2, 0.17)) / float2(0.3, 0.12));
+        colour *= mix(1.0, cloudy, palette.clouds);
     }
     float crowns = 0.018 * noise(p * 13.0).x + 0.012 * noise(p * 38.0).y;
     float trees = smoothstep(-0.01, 0.01, place.y - farShore + 0.115 + crowns);
@@ -157,14 +205,14 @@ static Stroke paintFarSide(float2 p, float2 place, Daylight daylight, constant S
     colour = mix(colour, mix(palette.haze, float3(0.8, 0.58, 0.44), daylight.skyGold), 0.8 * mist);
     float shoreLine = smoothstep(0.012, 0.004, abs(place.y - farShore + 0.008));
     colour = mix(colour, mix(float3(0.56, 0.62, 0.68), float3(1.0, 0.8, 0.6), daylight.skyGold), 0.6 * shoreLine);
-    if (isWinter && chancesForStroke(p, in).x < 0.16 * trees) {
+    if (chancesForStroke(p, in).x < 0.16 * trees * nature.snow) {
         colour = mix(colour, float3(0.84, 0.9, 0.96), 0.4 + 0.5 * leafiness);
     }
     return Stroke{colour, 0.9, 0.7, 0.4 * noise(p * 15.0).w, 0.1};
 }
 
 static Stroke paintLake(float2 p, float2 place, Daylight daylight, constant SceneInput &in) {
-    Palette palette = palettes[int(in.season)];
+    Palette palette = paletteNow(in);
     float depth = (place.y - farShore) / (bankTop - farShore);
     float2 wave = float2(p.x * 8.0, 20.0 * pow(depth, 0.75));
     // Two sets crossing each other make the light flicker instead of sliding past.
@@ -181,18 +229,13 @@ static Stroke paintLake(float2 p, float2 place, Daylight daylight, constant Scen
     colour = mix(colour, goldenWater, 0.85 * daylight.skyGold);
     colour *= 1.0 + 0.22 * swell + 0.1 * fine;
 
-    float sunny = glow((place - float2(0.32, 0.665)) / float2(0.19, 0.065));
-    float twinkles = 0.05;
-    if (in.season == Season::winter) {
-        sunny *= 0.3;
-        twinkles = 0.015;
-    }
+    float sunny = palette.sunOnWater * glow((place - float2(0.32, 0.665)) / float2(0.19, 0.065));
     colour += mix(float3(0.1, 0.17, 0.14), float3(0.45, 0.24, 0.08), daylight.skyGold) * sunny;
 
     float4 chance = chancesForStroke(p, in);
     float glint = smoothstep(0.62, 0.84, 0.8 * sunny + 0.4 * swell + 0.45 * fine + 0.55 * (chance.z - 0.5));
     float twinkle = pow(0.5 + 0.5 * sway(5.0, 2.0 * M_PI_F * chance.y, in), 6.0);
-    glint = max(glint, 0.85 * twinkle * step(chance.x, twinkles + 0.3 * sunny));
+    glint = max(glint, 0.85 * twinkle * step(chance.x, 0.05 * palette.sunOnWater + 0.3 * sunny));
 
     float3 glintColour = mix(float3(0.93, 1.0, 0.93), float3(1.0, 1.05, 0.95), daylight.skyGold);
     // Night dims everything, but moonlight on water should still stand out.
@@ -240,6 +283,10 @@ constant Ramp greenLeaves = {{
     float3(0.045, 0.09, 0.05), float3(0.12, 0.23, 0.08), float3(0.25, 0.4, 0.11),
     float3(0.48, 0.6, 0.15), float3(0.71, 0.83, 0.27), float3(0.95, 1.0, 0.48),
 }};
+constant Ramp yellowLeaves = {{
+    float3(0.1, 0.075, 0.03), float3(0.25, 0.19, 0.05), float3(0.48, 0.37, 0.08),
+    float3(0.73, 0.57, 0.13), float3(0.91, 0.77, 0.24), float3(1.0, 0.93, 0.47),
+}};
 constant Ramp autumnLeaves = {{
     float3(0.15, 0.055, 0.03), float3(0.35, 0.11, 0.04), float3(0.62, 0.22, 0.06),
     float3(0.88, 0.42, 0.12), float3(0.98, 0.6, 0.2), float3(1.0, 0.82, 0.42),
@@ -248,7 +295,7 @@ constant Ramp blossom = {{
     float3(0.12, 0.06, 0.075), float3(0.3, 0.165, 0.2), float3(0.55, 0.34, 0.4),
     float3(0.8, 0.58, 0.63), float3(0.95, 0.78, 0.81), float3(1.0, 0.93, 0.93),
 }};
-constant Ramp springGrass = {{
+constant Ramp freshLeaves = {{
     float3(0.05, 0.1, 0.045), float3(0.14, 0.27, 0.08), float3(0.3, 0.47, 0.12),
     float3(0.53, 0.69, 0.19), float3(0.74, 0.88, 0.33), float3(0.93, 1.0, 0.56),
 }};
@@ -257,15 +304,18 @@ constant Ramp autumnGrass = {{
     float3(0.62, 0.54, 0.17), float3(0.85, 0.73, 0.25), float3(1.0, 0.9, 0.42),
 }};
 
-static float3 leafColour(float light, constant SceneInput &in) {
-    if (in.season == Season::spring) return blossom.at(light + 0.1);
-    return in.season == Season::autumn ? autumnLeaves.at(light) : greenLeaves.at(light);
+static float3 greenery(float light, Nature nature) {
+    return mix(greenLeaves.at(light), freshLeaves.at(light), nature.blossom);
 }
 
-static float3 grassColour(float light, float4 blade, constant SceneInput &in) {
-    if (in.season == Season::spring) return springGrass.at(light);
-    if (in.season != Season::autumn) return greenLeaves.at(light);
-    return mix(autumnGrass.at(light), greenLeaves.at(light), 0.25 * smoothstep(0.55, 0.9, blade.w));
+static float3 leafColour(float light, float turned, Nature nature) {
+    float3 colour = mix(greenery(light, nature), yellowLeaves.at(light), smoothstep(0.0, 0.5, turned));
+    return mix(colour, autumnLeaves.at(light), smoothstep(0.45, 1.0, turned));
+}
+
+static float3 grassColour(float light, float4 blade, Nature nature) {
+    float3 autumn = mix(autumnGrass.at(light), greenLeaves.at(light), 0.25 * smoothstep(0.55, 0.9, blade.w));
+    return mix(greenery(light, nature), autumn, changed(nature.turned, blade.x));
 }
 
 static float canopyEdge(float x) {
@@ -289,22 +339,34 @@ static float highBranchHeight(float x) {
     return 0.024 + 0.14 * pow(saturate((x - 0.45) / 0.43), 2.3) + 0.006 * noise(float2(x * 7.0, 60.0)).x;
 }
 
-static float blossomCover(float2 p, float2 place, float chance, constant SceneInput &in) {
+// Flowers open near the branches first and the last leaves fall from there. Blossom never covers all the sky.
+static float canopyCover(float2 p, float2 place, float chance, Nature nature, constant SceneInput &in) {
     float fromBranch = min(abs(place.y - branchHeight(place.x)), abs(place.y - highBranchHeight(place.x)));
-    float cover = 0.33 + 0.28 * noise(p * 8.0 + 20.0).x + 0.35 * noise(p * 24.0).y + 0.35 * (chance - 0.5);
-    cover += 0.2 * smoothstep(0.08, 0.0, fromBranch * in.extent.y);
-    return smoothstep(-0.07, 0.07, cover);
+    fromBranch *= in.extent.y;
+    float near = smoothstep(0.08, 0.0, fromBranch);
+    float clumps = 0.28 * noise(p * 8.0 + 20.0).x + 0.35 * noise(p * 24.0).y + 0.35 * (chance - 0.5);
+    float cover = smoothstep(-0.07, 0.07, 0.33 + clumps + 0.2 * near + 0.6 * (1.0 - nature.blossom));
+
+    float beyondTrunk = smoothstep(0.82, 0.94, place.x) + 2.0 * smoothstep(0.94, 1.0, place.x);
+    // Clumps get smaller further out, or some would be left floating.
+    clumps *= 1.2 - 0.9 * smoothstep(0.03, 0.15, fromBranch);
+    float lateness = 3.0 * max(fromBranch - 0.05, 0.0) - 0.15 * near - clumps + 0.5 * beyondTrunk;
+    // This curve spreads the order out evenly, so that the same number of strokes change every day.
+    float order = 1.0 / (1.0 + exp(-6.0 * lateness));
+    return cover * changed(nature.canopy, order);
 }
 
-static Stroke paintCanopy(Stroke stroke, float2 p, float2 place, Daylight daylight, constant SceneInput &in) {
+static Stroke paintCanopy(
+    Stroke stroke, float2 p, float2 place, Daylight daylight, Nature nature, constant SceneInput &in
+) {
+    if (nature.canopy <= 0.0) return stroke;
     float4 chance = chancesForStroke(p, in);
     float2 q = p + 0.005 * float2(sway(7.0, 9.0 * p.x, in), sway(9.0, 7.0 * p.y, in));
     float4 sprays = noise(q * float2(44.0, 58.0));
     float ragged = 0.03 * noise(q * 9.0).x + 0.02 * sprays.x + 0.05 * (chance.x - 0.6);
     float above = canopyEdge(place.x) + ragged - place.y;
     float edge = smoothstep(-0.5, 0.5, above * in.cellsAlongShortSide);
-    bool isSpring = in.season == Season::spring;
-    if (isSpring && edge > 0.0) edge *= blossomCover(q, place, chance.x, in);
+    if (edge > 0.0 && nature.leaflessness() > 0.0) edge *= canopyCover(q, place, chance.x, nature, in);
     if (edge <= 0.0) return stroke;
 
     float2 bend = 0.06 * noise(q * 5.0 + 3.0).xy + 0.015 * noise(q * 17.0).zw;
@@ -316,16 +378,24 @@ static Stroke paintCanopy(Stroke stroke, float2 p, float2 place, Daylight daylig
 
     light += 0.11 * sprays.y + 0.13 * (chance.y - 0.5) + 0.05 * sway(3.7, 2.0 * M_PI_F * chance.w, in);
     light += chance.z > 0.975 ? 0.25 : 0.0;
-    if (isSpring) light = 0.06 + 0.88 * light;
-    float3 colour = leafColour(light, in);
+    light += 0.3 * (1.0 - nature.canopy);
+    light = mix(light, 0.06 + 0.88 * light, nature.blossom);
+
+    float patch = saturate(0.5 + 0.55 * noise(q * 15.0 + 8.0).z + 0.6 * (chance.w - 0.5));
+    // Leaves in the sun turn first.
+    float turned = saturate(2.5 * nature.turned - 1.5 * saturate(patch - 0.8 * (light - 0.4)));
+    float isFlower = changed(nature.blossom, patch);
+    float3 colour = mix(leafColour(light, turned, nature), blossom.at(light + 0.1), isFlower);
     if (chance.z < 0.05) colour = mix(colour, float3(0.8, 0.7, 0.42), 0.6 * smoothstep(0.55, 0.9, light));
 
     float twig = abs(noise(q * float2(8.0, 15.0) + 11.0).x) + 0.25 * chance.w;
     float twigs = smoothstep(0.16, 0.08, twig) * smoothstep(0.13, 0.03, above);
     colour = mix(colour, float3(0.2, 0.16, 0.09), 0.8 * twigs);
 
-    float gaps = (isSpring ? 0.0 : gapsInCanopy(place)) + 0.25 * sprays.w + 0.5 * (chance.x - 0.5);
-    colour = mix(colour, leafColour(0.9, in), 0.6 * smoothstep(0.1, 0.6, gaps));
+    float gaps = gapsInCanopy(place) * smoothstep(0.3, 0.0, nature.leaflessness());
+    gaps += 0.25 * sprays.w + 0.5 * (chance.x - 0.5);
+    float3 brightest = mix(leafColour(0.9, turned, nature), blossom.at(1.0), isFlower);
+    colour = mix(colour, brightest, 0.6 * smoothstep(0.1, 0.6, gaps));
     float3 sky = mix(float3(0.72, 0.93, 0.84), float3(0.95, 0.85, 0.72), daylight.skyGold);
     sky *= 1.0 - 0.3 * daylight.night;
     colour = mix(colour, sky, smoothstep(0.58, 0.66, gaps));
@@ -345,10 +415,8 @@ static float gustAt(float2 p, constant SceneInput &in) {
 
 constant float leavesPerUnit = 90.0;
 
-static Stroke paintHangingLeaves(Stroke stroke, float2 p, float2 place, constant SceneInput &in) {
+static Stroke paintHangingLeaves(Stroke stroke, float2 p, float2 place, Nature nature, constant SceneInput &in) {
     if (!hangingLeaves) return stroke;
-    bool isWinter = in.season == Season::winter;
-    bool isSpring = in.season == Season::spring;
     for (int row = 0; row < 3; row++) {
         float strandsPerUnit = 19.0 + 4.0 * row;
         float below = max(place.y - 0.3, 0.0);
@@ -360,37 +428,42 @@ static Stroke paintHangingLeaves(Stroke stroke, float2 p, float2 place, constant
         float home = (strand - 0.37 * row) / strandsPerUnit;
         float x = home / in.extent.x;
 
-        if (isWinter && chance.z > 0.4) continue;
-        if ((isWinter || isSpring) && x > trunkPlace) continue;
+        float grown = chance.z > 0.4 ? changed(nature.canopy, chance.z) : 1.0;
+        // There is no branch beyond the trunk, so these hang from the leaves.
+        if (x > trunkPlace) grown *= smoothstep(0.2, 0.0, nature.leaflessness());
+        if (grown <= 0.0) continue;
+
         float reach = (0.08 + 0.23 * chance.x) * smoothstep(0.44, 0.36, x)
             + 0.13 * chance.x * smoothstep(0.7, 0.78, x);
-        float top = isWinter || isSpring ? branchHeight(x) : canopyEdge(x) - 0.05;
-        if (isSpring) reach += max(canopyEdge(x) - 0.05 - top, 0.0);
+        float canopyBottom = canopyEdge(x) - 0.05;
+        float top = mix(canopyBottom, branchHeight(x), nature.leaflessness());
+        if (reach < 0.01) continue;
+        reach += nature.canopy * max(canopyBottom - top, 0.0);
         float along = (place.y - top) / (reach + 0.05);
-        if (along < 0.0 || along > 1.0 || reach < 0.01) continue;
+        if (along < 0.0 || along > 1.0) continue;
 
         float fromStem = abs(stillX - home) * in.cellsAlongShortSide;
-        if (isWinter) {
-            float3 colour = mix(float3(0.3, 0.25, 0.17), float3(0.56, 0.47, 0.3), chance.w);
-            float seen = smoothstep(1.0, 0.2, fromStem) * smoothstep(1.0, 0.7, along);
-            stroke = paintOver(stroke, Stroke{colour, 1.0, 0.5, M_PI_2_F, 0.0}, seen);
-            continue;
-        }
-        Stroke stem{isSpring ? float3(0.34, 0.26, 0.19) : leafColour(0.42, in), 0.95, 0.5, M_PI_2_F, 0.0};
-        stroke = paintOver(stroke, stem, 0.7 * smoothstep(1.0, 0.2, fromStem));
+        float3 bareStem = mix(float3(0.3, 0.25, 0.17), float3(0.56, 0.47, 0.3), chance.w);
+        float3 leafyStem = mix(leafColour(0.42, nature.turned, nature), float3(0.34, 0.26, 0.19), nature.blossom);
+        Stroke stem{mix(bareStem, leafyStem, nature.canopy), mix(1.0, 0.95, nature.canopy), 0.5, M_PI_2_F, 0.0};
+        float stemSeen = mix(smoothstep(1.0, 0.7, along), 0.7, nature.canopy);
+        stroke = paintOver(stroke, stem, grown * stemSeen * smoothstep(1.0, 0.2, fromStem));
 
         float leafPosition = leavesPerUnit * p.y + chance.y;
         float side = fmod(floor(leafPosition), 2.0) * 2.0 - 1.0;
         float4 leaf = chances(float2(strand + 200.0 * row, floor(leafPosition)));
         if (leaf.w < 0.08 + 0.2 * along) continue;
+        grown *= changed(nature.canopy, leaf.y);
         float leafPlace = home + 0.004 * side + 0.003 * (leaf.y - 0.5);
         float2 fromLeaf = float2(stillX - leafPlace, (fract(leafPosition) - 0.5) / leavesPerUnit);
         fromLeaf.x -= 0.5 * side * fromLeaf.y;
         float away = length(fromLeaf / (float2(0.0045, 0.0075) + 0.25 / in.cellsAlongShortSide));
         float light = 0.68 + 0.2 * (chance.w - 0.5) + 0.4 * (leaf.z - 0.5) - 0.1 * row + 0.1 * along;
-        float3 colour = mix(leafColour(light, in), float3(0.84, 0.72, 0.45), !isSpring && leaf.x < 0.1 ? 0.7 : 0.0);
+        float3 colour = leafColour(light, saturate(2.5 * nature.turned - 1.5 * leaf.x), nature);
+        if (leaf.x < 0.1) colour = mix(colour, float3(0.84, 0.72, 0.45), 0.7);
+        colour = mix(colour, blossom.at(light + 0.1), changed(nature.blossom, leaf.x));
         Stroke leaves{colour, 0.85, 0.68, M_PI_2_F - 0.6 * side, 0.0};
-        stroke = paintOver(stroke, leaves, smoothstep(1.15, 0.7, away));
+        stroke = paintOver(stroke, leaves, grown * smoothstep(1.15, 0.7, away));
     }
     return stroke;
 }
@@ -433,12 +506,12 @@ static Stroke paintBark(float2 placeOnBark, float direction, float light, float4
 }
 
 static Stroke paintBranch(
-    Stroke stroke, float2 p, float above, float halfWidth, float direction, constant SceneInput &in
+    Stroke stroke, float2 p, float above, float halfWidth, float direction, float seen, constant SceneInput &in
 ) {
     float softness = 0.5 / in.cellsAlongShortSide;
     float light = 0.2 + 0.2 * above / halfWidth;
     Stroke branch = paintBark(float2(above / 0.08, p.x), direction, light, chancesForStroke(p, in));
-    return paintOver(stroke, branch, smoothstep(softness, -softness, abs(above) - halfWidth));
+    return paintOver(stroke, branch, seen * smoothstep(softness, -softness, abs(above) - halfWidth));
 }
 
 struct Twig {
@@ -459,7 +532,7 @@ constant Twig swingTwigs[] = {
 constant int highTwigCount = sizeof(highTwigs) / sizeof(Twig);
 constant int swingTwigCount = sizeof(swingTwigs) / sizeof(Twig);
 
-static Stroke paintTwigs(Stroke stroke, float2 p, constant SceneInput &in) {
+static Stroke paintTwigs(Stroke stroke, float2 p, float opacity, constant SceneInput &in) {
     float cell = 1.0 / in.cellsAlongShortSide;
     float2 wander = 0.012 * noise(p * 14.0).xy + 0.005 * noise(p * 45.0).xy;
     for (int i = 0; i < highTwigCount + swingTwigCount; i++) {
@@ -491,7 +564,7 @@ static Stroke paintTwigs(Stroke stroke, float2 p, constant SceneInput &in) {
                 lean = atan(slope);
             }
         }
-        float seen = saturate(0.8 - outside / cell);
+        float seen = opacity * saturate(0.8 - outside / cell);
         float3 colour = float3(0.13, 0.11, 0.1) * (1.0 + 0.8 * (chancesForStroke(p, in).y - 0.3));
         float angle = sameAngle(atan2(direction.y, direction.x) + lean);
         stroke = paintOver(stroke, Stroke{colour, 0.95, 0.6, angle, 0.1}, seen);
@@ -499,28 +572,30 @@ static Stroke paintTwigs(Stroke stroke, float2 p, constant SceneInput &in) {
     return stroke;
 }
 
-static Stroke paintTree(Stroke stroke, float2 p, float2 place, constant SceneInput &in) {
+static Stroke paintTree(Stroke stroke, float2 p, float2 place, Nature nature, constant SceneInput &in) {
     float4 chance = chancesForStroke(p, in);
     float softness = 0.5 / in.cellsAlongShortSide;
     float4 rough = noise(p * float2(30.0, 16.0));
 
-    bool showsBranches = in.season == Season::winter || in.season == Season::spring;
-    if (showsBranches) {
-        stroke = paintTwigs(stroke, p, in);
+    // Leaves hide everything but the trunk and the part of the branch that holds the swing.
+    float bareSeen = smoothstep(0.0, 0.3, nature.leaflessness());
+    if (bareSeen > 0.0) {
+        stroke = paintTwigs(stroke, p, bareSeen, in);
         if (place.x < trunkPlace) {
             float above = (highBranchHeight(place.x) - place.y) * in.extent.y;
             float halfWidth = mix(0.011, 0.024, smoothstep(0.3, 0.9, place.x)) + 0.004 * rough.x;
-            stroke = paintBranch(stroke, p, above, halfWidth, 0.3, in);
+            stroke = paintBranch(stroke, p, above, halfWidth, 0.3, bareSeen, in);
         }
     }
-    if (place.x > (showsBranches ? 0.0 : 0.47) && place.x < trunkPlace) {
+    float branchSeen = place.x > 0.47 ? 1.0 : bareSeen;
+    if (branchSeen > 0.0 && place.x < trunkPlace) {
         float above = (branchHeight(place.x) - place.y) * in.extent.y + 0.003 * rough.z;
         float shreds = noise(float2(p.x * 110.0, p.y * 20.0)).x;
         float hangingBark = above < 0.0 ? 0.02 * smoothstep(0.1, 0.9, shreds) : 0.0;
         float fromRope = abs(abs(p.x - swingPlace * in.extent.x) - ropeSpread);
         hangingBark *= smoothstep(0.015, 0.03, fromRope);
         float halfWidth = branchHalfWidth(place.x) + 0.004 * rough.x + hangingBark;
-        stroke = paintBranch(stroke, p, above, halfWidth, 0.5, in);
+        stroke = paintBranch(stroke, p, above, halfWidth, 0.5, branchSeen, in);
     }
 
     float x = p.x - trunkPlace * in.extent.x + 0.008 * sin(9.0 * place.y) + 0.005 * rough.y;
@@ -549,7 +624,7 @@ static Stroke paintRopeTurns(Stroke stroke, float2 p, float fromRope, float nigh
     return paintOver(stroke, rope, saturate(0.5 - max(outside.x, outside.y)));
 }
 
-static Stroke paintSwing(Stroke stroke, float2 p, Daylight daylight, constant SceneInput &in) {
+static Stroke paintSwing(Stroke stroke, float2 p, Daylight daylight, Nature nature, constant SceneInput &in) {
     if (!ropeSwing) return stroke;
     float cell = 1.0 / in.cellsAlongShortSide;
     float shift = seatShift(in);
@@ -580,13 +655,13 @@ static Stroke paintSwing(Stroke stroke, float2 p, Daylight daylight, constant Sc
     float3 wood = mix(float3(0.34, 0.27, 0.18), float3(0.74, 0.62, 0.43), lit);
     wood *= (1.0 + 0.18 * grain.x) * nightBoost;
     stroke = paintOver(stroke, Stroke{wood, 1.0, 0.8, 0.0, 0.5}, saturate(0.5 - outside / cell));
-    if (in.season != Season::winter) return stroke;
+    if (nature.snow <= 0.0) return stroke;
 
     float halfSnow = max(0.5 * cell, 0.008);
     float snowTop = seat - 0.5 * cell - 2.0 * halfSnow;
     outside = max(abs(x - shift) - 0.1, abs(p.y - snowTop - halfSnow) - halfSnow);
     Stroke snow{snowColour(0.85 + 0.1 * grain.y) * nightBoost, 0.95, 0.8, 0.0, 0.3};
-    return paintOver(stroke, snow, saturate(0.5 - outside / cell));
+    return paintOver(stroke, snow, nature.snow * saturate(0.5 - outside / cell));
 }
 
 static float swingShadow(float2 p, constant SceneInput &in) {
@@ -595,13 +670,13 @@ static float swingShadow(float2 p, constant SceneInput &in) {
     return glow((p - middle) / float2(0.1, 0.014));
 }
 
-static float groundLight(float2 p, constant SceneInput &in) {
+static float groundLight(float2 p, Nature nature, constant SceneInput &in) {
     float2 place = p / in.extent;
     float2 fromShade = (place - float2(0.58, 0.9)) / float2(0.37, 0.125);
     float shade = length(fromShade) + 0.55 * noise(p * float2(5.0, 9.0) + 4.0).x
         + 0.2 * noise(p * float2(13.0, 24.0)).y;
     float sun = smoothstep(0.88, 1.12, shade);
-    float light = mix(0.2, 0.66, sun);
+    float light = mix(0.2 + 0.25 * (1.0 - nature.canopy), 0.66, sun);
     light -= 0.16 * sun * smoothstep(0.0, 0.6, noise(float2(p.x * 11.0, p.y * 5.0) + 20.0).x);
     light += 0.28 * sun * glow((place - float2(0.13, 0.86)) / float2(0.1, 0.08));
     light += 0.14 * smoothstep(0.03, 0.0, place.y - bankTop);
@@ -610,11 +685,15 @@ static float groundLight(float2 p, constant SceneInput &in) {
     return light - 0.17 * swingShadow(p, in);
 }
 
-static Stroke paintSnow(Stroke stroke, float2 p, float2 place, constant SceneInput &in) {
+// This goes under the grass, so the first snow shows between the blades. paintGrass then buries them.
+static Stroke paintSnow(Stroke stroke, float2 p, float2 place, Nature nature, constant SceneInput &in) {
+    if (nature.snow <= 0.0) return stroke;
     float4 chance = chancesForStroke(p, in);
     float lumps = 0.006 * noise(float2(p.x * 9.0, 30.0)).x + 0.006 * noise(float2(p.x * 50.0, 31.0)).x
         + 0.005 * noise(float2(p.x * 120.0, 32.0)).x;
-    float top = bankTop + 0.02 - 0.035 * place.x + lumps;
+    // The snow's own edge is lower than the bank in places, so it waits until the grass is buried.
+    float settled = smoothstep(0.9, 1.0, nature.snow);
+    float top = bankTop + mix(-abs(lumps), 0.02 - 0.035 * place.x + lumps, settled);
     float seen = saturate((place.y - top) * in.extent.y * in.cellsAlongShortSide + 0.5);
 
     float drifts = 0.6 * noise(p * float2(3.0, 8.0) + 9.0).x + 0.4 * noise(p * float2(9.0, 22.0)).y;
@@ -623,16 +702,19 @@ static Stroke paintSnow(Stroke stroke, float2 p, float2 place, constant SceneInp
     light -= 0.4 * swingShadow(p, in);
     light += 0.12 * (chance.y - 0.5);
     Stroke snow{snowColour(saturate(light)), 0.9, 0.75, 0.5 * drifts + 0.4 * (chance.z - 0.5), 0.1};
-    return paintOver(stroke, snow, seen);
+    return paintOver(stroke, snow, seen * smoothstep(0.0, 0.12, nature.snow));
 }
 
 constant float grassRowGap = 0.022;
 constant float tallestBlade = 0.08;
 
-static Stroke paintGrass(Stroke stroke, float2 p, float firstRoot, float rootLimit, constant SceneInput &in) {
+static Stroke paintGrass(
+    Stroke stroke, float2 p, float firstRoot, float rootLimit, Nature nature, constant SceneInput &in
+) {
+    if (nature.snow >= 1.0) return stroke;
     float4 chance = chancesForStroke(p, in);
-    bool isFallenLeaf = in.season == Season::autumn && chance.w > 0.985;
-    bool isPetal = in.season == Season::spring && chance.w > 0.975;
+    bool isPetal = chance.w > 1.0 - 0.025 * nature.canopy * nature.blossom;
+    bool isFallenLeaf = !isPetal && chance.w > 1.0 - (0.015 + 0.05 * (1.0 - nature.canopy)) * nature.turned;
     for (float row = ceil(p.y / grassRowGap); row * grassRowGap < p.y + tallestBlade; row++) {
         float ground = row * grassRowGap;
         if (ground < firstRoot || ground >= rootLimit) continue;
@@ -654,7 +736,15 @@ static Stroke paintGrass(Stroke stroke, float2 p, float firstRoot, float rootLim
         float fade = smoothstep(0.1, 0.9, fract(column));
         float2 tall = 0.038 + 0.03 * float2(left.x * left.x, right.x * right.x) + 0.012 * clump.x;
         tall *= 1.0 - pow(tall * curve, 2.0) / 6.0;
+        float2 sheltered = 0.5 + 0.7 * noise(float2(root * 5.0, ground * 11.0) + 50.0).x
+            + 0.5 * (float2(left.x, right.x) - 0.5);
+        float2 buried = saturate(5.0 * nature.snow - 3.0 * saturate(sheltered) - 0.5);
+        tall *= 1.0 - buried;
         float2 covered = saturate((tall - height) * in.cellsAlongShortSide + 0.5) * float2(1.0 - fade, fade);
+        covered *= 1.0 - buried * buried;
+        // Snow hides the foot of each blade too, or the grass would stand in straight rows.
+        float2 depth = 0.04 * saturate(3.0 * buried) * float2(left.w, right.w);
+        covered *= saturate((height - depth) * in.cellsAlongShortSide + 1.0);
         float shape = covered.x + covered.y;
         if (shape <= 0.0) continue;
         float4 blade = mix(left, right, covered.y / shape);
@@ -662,9 +752,9 @@ static Stroke paintGrass(Stroke stroke, float2 p, float firstRoot, float rootLim
         float along = saturate(height / mix(tall.x, tall.y, covered.y / shape));
         float light = mix(0.35, 0.75, smoothstep(0.2, 0.7, along)) + 0.25 * along;
         light += 0.15 * clump.x + 0.55 * (blade.y - 0.5) + 0.18 * (chance.y - 0.5) + 0.3 * gust * along;
-        light *= groundLight(float2(root, ground), in);
+        light *= groundLight(float2(root, ground), nature, in);
         float angle = M_PI_2_F + asin(turned) + 0.2 * (blade.z - 0.5);
-        Stroke grass{grassColour(light, blade, in), 0.95, 0.5 + 0.15 * chance.z, angle, 0.0};
+        Stroke grass{grassColour(light, blade, nature), 0.95, 0.5 + 0.15 * chance.z, angle, 0.0};
         if (isFallenLeaf) grass = Stroke{autumnLeaves.at(light + 0.15), 0.8, 0.6, chance.x - 0.5, 0.0};
         if (isPetal) grass = Stroke{blossom.at(light + 0.3), 0.8, 0.6, chance.x - 0.5, 0.0};
         stroke = paintOver(stroke, grass, shape);
@@ -681,40 +771,61 @@ struct FallingLeaf {
     float light;
 };
 
-static FallingLeaf fallingLeaf(int i, constant SceneInput &in) {
-    if (in.season != Season::summer) {
-        float4 chance = chances(float2(i, 90.0));
-        float across = 1.1 * chance.z - 0.15;
-        // These leaves start below the canopy and turn less than an eighth of a turn each way. Otherwise
-        // paintOver would make strokes flip where they overlap the canopy or each other.
-        float2 start = float2(across, canopyEdge(across) + 0.07);
-        float2 end = float2(start.x + 0.08 + 0.12 * chance.w, 0.78 + 0.2 * chance.w);
-        return FallingLeaf{start, end, 14.0 + 12.0 * chance.x, chance.y, 0.7, 0.85};
-    }
-    const float seconds[] = {17.0, 23.0, 31.0};
-    return FallingLeaf{float2(0.3 + 0.17 * i, 0.27), float2(0.42 + 0.14 * i, 0.9), seconds[i], 0.0, 2.0, 0.72};
+constant FallingLeaf summerLeaves[] = {
+    {{0.3, 0.27}, {0.42, 0.9}, 17.0, 0.0, 2.0, 0.72},
+    {{0.47, 0.27}, {0.56, 0.9}, 23.0, 0.0, 2.0, 0.72},
+    {{0.64, 0.27}, {0.7, 0.9}, 31.0, 0.0, 2.0, 0.72},
+};
+constant int summerLeafCount = sizeof(summerLeaves) / sizeof(FallingLeaf);
+constant int mostFalling = 24;
+
+static FallingLeaf autumnLeafOrPetal(int i) {
+    float4 chance = chances(float2(i, 90.0));
+    float across = 1.1 * chance.z - 0.15;
+    // These start below the canopy and turn less than an eighth of a turn each way. Otherwise paintOver
+    // would make strokes flip where they overlap the canopy or each other.
+    float2 start = float2(across, canopyEdge(across) + 0.07);
+    float2 end = float2(start.x + 0.08 + 0.12 * chance.w, 0.78 + 0.2 * chance.w);
+    return FallingLeaf{start, end, 14.0 + 12.0 * chance.x, chance.y, 0.7, 0.85};
 }
 
-static Stroke paintFallingLeaves(Stroke stroke, float2 p, constant SceneInput &in) {
+static Stroke paintFallingLeaf(
+    Stroke stroke, float2 p, int i, FallingLeaf leaf, bool isPetal, float opacity, Nature nature,
+    constant SceneInput &in
+) {
+    float fallen = fract(in.loop(leaf.seconds) + leaf.headStart);
+    float2 middle = mix(leaf.start, leaf.end, fallen) * in.extent;
+    float size = max(0.006, 1.1 / in.cellsAlongShortSide);
+    if (opacity <= 0.0 || abs(p.y - middle.y) > size) return stroke;
+    middle.x += 0.03 * sway(leaf.seconds / 5.0, i, in);
+    float seen = opacity * smoothstep(0.0, 0.05, fallen) * smoothstep(1.0, 0.95, fallen);
+    float turned = leaf.maxTurn * sway(leaf.seconds / 7.0, i, in);
+    float light = leaf.light + 0.15 * sin(turned);
+    float3 colour = isPetal ? blossom.at(light + 0.1) : leafColour(light, nature.turned, nature);
+    return paintOver(
+        stroke, Stroke{colour, 0.9, 0.55, turned, 0.0}, seen * smoothstep(1.0, 0.4, distance(p, middle) / size));
+}
+
+static Stroke paintFallingLeaves(Stroke stroke, float2 p, Nature nature, constant SceneInput &in) {
     if (!fallingLeaves) return stroke;
-    int count = in.season == Season::autumn ? 24 : in.season == Season::spring ? 12 : 3;
-    for (int i = 0; i < count; i++) {
-        FallingLeaf leaf = fallingLeaf(i, in);
-        float fallen = fract(in.loop(leaf.seconds) + leaf.headStart);
-        float2 middle = mix(leaf.start, leaf.end, fallen) * in.extent;
-        float size = max(0.006, 1.1 / in.cellsAlongShortSide);
-        if (abs(p.y - middle.y) > size) continue;
-        middle.x += 0.03 * sway(leaf.seconds / 5.0, i, in);
-        float seen = smoothstep(0.0, 0.05, fallen) * smoothstep(1.0, 0.95, fallen);
-        float turned = leaf.maxTurn * sway(leaf.seconds / 7.0, i, in);
-        Stroke falling{leafColour(leaf.light + 0.15 * sin(turned), in), 0.9, 0.55, turned, 0.0};
-        stroke = paintOver(stroke, falling, seen * smoothstep(1.0, 0.4, distance(p, middle) / size));
+    // Summer's leaves turn further, so they are gone before the others start. They would flip each other.
+    float summery = smoothstep(0.3, 0.0, max(nature.turned, nature.blossom));
+    for (int i = 0; i < summerLeafCount; i++) {
+        stroke = paintFallingLeaf(stroke, p, i, summerLeaves[i], false, summery, nature, in);
+    }
+    // Most petals fall as the leaves come out.
+    bool isPetal = nature.blossom > 0.0;
+    float falling = isPetal ? nature.blossom * (2.5 - 2.0 * nature.blossom) : 1.0;
+    falling *= smoothstep(0.3, 0.7, isPetal ? nature.blossom : nature.turned);
+    falling *= mostFalling * smoothstep(0.0, 0.3, nature.canopy);
+    for (int i = 0; i < mostFalling && i < falling; i++) {
+        stroke = paintFallingLeaf(stroke, p, i, autumnLeafOrPetal(i), isPetal, saturate(falling - i), nature, in);
     }
     return stroke;
 }
 
-static Stroke paintFallingSnow(Stroke stroke, float2 p, constant SceneInput &in) {
-    if (!fallingLeaves) return stroke;
+static Stroke paintFallingSnow(Stroke stroke, float2 p, Nature nature, constant SceneInput &in) {
+    if (!fallingLeaves || nature.snow <= 0.0) return stroke;
     for (int layer = 0; layer < 3; layer++) {
         float tilesPerUnit = 4.0 + layer;
         float2 q = p * tilesPerUnit - float2(drift(0.08 + 0.03 * layer, in), drift(0.3 + 0.08 * layer, in));
@@ -724,7 +835,7 @@ static Stroke paintFallingSnow(Stroke stroke, float2 p, constant SceneInput &in)
         float size = max(0.0065, 1.1 / in.cellsAlongShortSide) * (chance.z > 0.8 ? 1.4 : 1.0);
         float away = distance(fract(q), middle) / (tilesPerUnit * size);
         Stroke flake{float3(0.93, 0.97, 1.0), 0.8, 0.8, sameAngle(stroke.angle), 0.0};
-        stroke = paintOver(stroke, flake, smoothstep(1.0, 0.4, away));
+        stroke = paintOver(stroke, flake, changed(nature.snow, chance.z) * smoothstep(1.0, 0.4, away));
     }
     return stroke;
 }
@@ -732,28 +843,28 @@ static Stroke paintFallingSnow(Stroke stroke, float2 p, constant SceneInput &in)
 Stroke scene(float2 p, constant SceneInput &in) {
     float2 place = p / in.extent;
     Daylight daylight = daylightAt(in.hour);
-    Stroke stroke = place.y < farShore ? paintFarSide(p, place, daylight, in) : paintLake(p, place, daylight, in);
-    if (in.season == Season::winter) {
-        stroke = paintHangingLeaves(stroke, p, place, in);
-        stroke = paintSnow(stroke, p, place, in);
-        stroke = paintTree(stroke, p, place, in);
-        stroke = paintSwing(stroke, p, daylight, in);
-        stroke = paintFallingSnow(stroke, p, in);
-    } else {
-        float3 sunbeam = in.season == Season::autumn ? float3(0.23, 0.17, 0.12) : float3(0.17, 0.21, 0.18);
-        stroke.colour += mix(sunbeam, float3(0.34, 0.24, 0.12), daylight.skyGold) * rayLight(p, in);
-        stroke.colour += float3(0.35, 0.4, 0.33) * glow((place - float2(0.5, 0.2)) / float2(0.07, 0.025));
-        stroke = paintHangingLeaves(stroke, p, place, in);
-        float foot = trunkFoot * in.extent.y;
-        stroke = paintGrass(stroke, p, bankTop * in.extent.y, foot, in);
-        stroke = paintTree(stroke, p, place, in);
-        stroke = paintGrass(stroke, p, foot, INFINITY, in);
-        stroke = paintSwing(stroke, p, daylight, in);
-        stroke = paintCanopy(stroke, p, place, daylight, in);
-        stroke = paintFallingLeaves(stroke, p, in);
-    }
+    Nature nature = natureNow(in);
+    Stroke stroke = place.y < farShore
+        ? paintFarSide(p, place, daylight, nature, in) : paintLake(p, place, daylight, in);
 
-    stroke = inDaylight(stroke, daylight, in);
+    // The sun only makes beams when there is a canopy to shine through.
+    float beams = smoothstep(0.3, 1.0, nature.canopy);
+    float3 sunbeam = mix(float3(0.17, 0.21, 0.18), float3(0.23, 0.17, 0.12), nature.turned);
+    stroke.colour += beams * mix(sunbeam, float3(0.34, 0.24, 0.12), daylight.skyGold) * rayLight(p, in);
+    stroke.colour += beams * float3(0.35, 0.4, 0.33) * glow((place - float2(0.5, 0.2)) / float2(0.07, 0.025));
+
+    stroke = paintHangingLeaves(stroke, p, place, nature, in);
+    stroke = paintSnow(stroke, p, place, nature, in);
+    float foot = trunkFoot * in.extent.y;
+    stroke = paintGrass(stroke, p, bankTop * in.extent.y, foot, nature, in);
+    stroke = paintTree(stroke, p, place, nature, in);
+    stroke = paintGrass(stroke, p, foot, INFINITY, nature, in);
+    stroke = paintSwing(stroke, p, daylight, nature, in);
+    stroke = paintCanopy(stroke, p, place, daylight, nature, in);
+    stroke = paintFallingLeaves(stroke, p, nature, in);
+    stroke = paintFallingSnow(stroke, p, nature, in);
+
+    stroke = inDaylight(stroke, daylight, nature);
     // Small differences between neighbouring strokes make the grid less obvious.
     stroke.colour *= 0.92 + 0.16 * chancesForStroke(p, in).w;
     return stroke;

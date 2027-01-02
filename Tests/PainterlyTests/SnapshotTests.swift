@@ -100,10 +100,10 @@ private func drawnCell(_ stroke: String) throws -> [String] {
 }
 
 private func isTrue(
-    _ condition: String, at seconds: Double, hour: Double = 12, season: Season = .summer
+    _ condition: String, at seconds: Double, hour: Double = 12, timeOfYear: TimeOfYear = .init()
 ) throws -> Bool {
     let scene = try scene("Stroke scene(float2 p, constant SceneInput &in) { return Stroke{float3(\(condition))}; }")
-    let snapshot = Snapshot(scene: scene, size: .square(points: 120), seconds: seconds, hour: hour, season: season)
+    let snapshot = Snapshot(scene: scene, size: .square(points: 120), seconds: seconds, hour: hour, timeOfYear: timeOfYear)
     return try pixel(snapshot.render(), 52, 52)[0] == 255
 }
 
@@ -122,26 +122,44 @@ private func isTrue(
 }
 
 @Test func scenesAreToldTheHourByTheSun() throws {
-    #expect(try isTrue("in.hour == 18.0", at: 0, hour: 20.5, season: .summer))
-    #expect(try isTrue("in.hour > 19.5", at: 0, hour: 20.5, season: .autumn))
+    #expect(try isTrue("in.hour == 18.0", at: 0, hour: 20.5, timeOfYear: .init(season: .summer)))
+    #expect(try isTrue("in.hour > 19.5", at: 0, hour: 20.5, timeOfYear: .init(season: .autumn)))
 }
 
 @Test(arguments: Season.allCases) func scenesAreToldTheSeason(season: Season) throws {
-    #expect(try isTrue("in.season == Season::\(season)", at: 0, season: season))
+    let condition = "in.season == Season::\(season) && in.seasonProgress == 0.25"
+    #expect(try isTrue(condition, at: 0, timeOfYear: TimeOfYear(season: season, progress: 0.25)))
 }
 
-@Test func lakesideFollowsTheSeason() throws {
-    let pictures = try Season.allCases.map {
-        try Snapshot(scene: .named("Lakeside"), size: .square(points: 120), season: $0).render().dataProvider!.data! as Data
+@Test func lakesideChangesSlowlyThroughTheYear() throws {
+    func count(_ season: Season, _ progress: Double, where matches: (Int, Int, Int) -> Bool) throws -> Int {
+        let timeOfYear = TimeOfYear(season: season, progress: progress)
+        let picture = try Snapshot(scene: .named("Lakeside"), size: .square(points: 120), timeOfYear: timeOfYear)
+            .render().dataProvider!.data! as Data
+        return stride(from: 0, to: picture.count, by: 4).count { i in
+            matches(Int(picture[i]), Int(picture[i + 1]), Int(picture[i + 2]))
+        }
     }
-    #expect(Set(pictures).count == Season.allCases.count)
+    func orange(_ progress: Double) throws -> Int {
+        try count(.autumn, progress) { red, green, blue in red > 120 && red > green + 60 && green > blue }
+    }
+    func snowy(_ progress: Double) throws -> Int {
+        try count(.winter, progress) { red, green, blue in red > 150 && green > 150 && blue > 150 }
+    }
+    func pink(_ progress: Double) throws -> Int {
+        try count(.spring, progress) { red, green, blue in red > 120 && red > green + 25 && blue > green }
+    }
+    for amount in [orange, snowy, pink] {
+        let start = try amount(0), growing = try amount(0.2), full = try amount(0.5), end = try amount(1)
+        #expect(start < growing && growing < full && end < full / 4)
+    }
 }
 
 @Test(arguments: Season.allCases) func bundledScenesDoNotJumpWhenTheClockGoesRound(season: Season) throws {
     for scene in try Scene.bundled() {
         func change(from start: Double, to end: Double) throws -> Int {
             let frames = try [start, end].map {
-                try Snapshot(scene: scene, size: .square(points: 240), seconds: $0, season: season)
+                try Snapshot(scene: scene, size: .square(points: 240), seconds: $0, timeOfYear: TimeOfYear(season: season))
                     .render().dataProvider!.data! as Data
             }
             return zip(frames[0], frames[1]).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
@@ -177,7 +195,7 @@ private func isTrue(
 @Test func commandReadsItsOptions() throws {
     let arguments = [
         "--scene", "dusk", "--size", "fill", "--screen", "1470x956", "--seconds", "2.5", "--hour", "17.5",
-        "--season", "Autumn",
+        "--season", "Autumn", "--progress", "0.25",
     ]
     let command = try SnapshotCommand(arguments: arguments)
     #expect(command.snapshot.scene.name == "Dusk")
@@ -185,7 +203,8 @@ private func isTrue(
     #expect(command.snapshot.screen == SIMD2(1470, 956))
     #expect(command.snapshot.seconds == 2.5)
     #expect(command.snapshot.hour == 17.5)
-    #expect(command.snapshot.season == .autumn)
+    #expect(command.snapshot.timeOfYear.season == .autumn)
+    #expect(command.snapshot.timeOfYear.progress == 0.25)
     #expect(command.output.path.hasSuffix("snapshots/Dusk.png"))
 }
 
@@ -204,6 +223,7 @@ private func isTrue(
     (["--size", "5"], "needs a number"),
     (["--screen", "1470"], "1470x956"),
     (["--hour", "25"], "needs a number"),
+    (["--progress", "2"], "needs a number"),
     (["--season", "monsoon"], "one of summer, autumn, winter, spring"),
     (["--screen", "x"], "needs a number"),
     (["--scene", "Nowhere"], "no scene called Nowhere"),

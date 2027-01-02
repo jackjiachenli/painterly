@@ -18,6 +18,7 @@ let usage = """
       --hour N          The time of day, from 0 to 24, for scenes that follow it (default 12)
       --season NAME     summer, autumn, winter or spring (default summer). It changes how scenes
                         look, and when the sun rises and sets
+      --progress N      How far through the season, from 0 to 1 (default 0.5)
       --output FILE     Where to save the PNG (default snapshots/SCENE.png)
     """
 
@@ -32,7 +33,7 @@ struct SnapshotCommand {
         var screen: SIMD2<Int>?
         var seconds = 0.0
         var hour = TimeOfDay.noon
-        var season = Season.summer
+        var timeOfYear = TimeOfYear()
         var output: String?
 
         var remaining = arguments[...]
@@ -61,7 +62,9 @@ struct SnapshotCommand {
                     let names = Season.allCases.map(\.rawValue).joined(separator: ", ")
                     throw Failure("--season needs one of \(names), not \"\(value)\".")
                 }
-                season = named
+                timeOfYear.season = named
+            case "--progress":
+                timeOfYear.progress = try Self.number(value, in: 0...1, for: option)
             case "--output":
                 output = value
             default:
@@ -72,7 +75,7 @@ struct SnapshotCommand {
         let scene = try Scene.find(sceneName)
         snapshot = Snapshot(
             scene: scene, turnedOff: turnedOff, size: size, screen: screen, seconds: seconds, hour: hour,
-            season: season)
+            timeOfYear: timeOfYear)
         self.output = URL(filePath: output ?? "snapshots/\(scene.name).png")
     }
 

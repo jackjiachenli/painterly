@@ -62,7 +62,8 @@ final class Wallpaper {
         for _ in 1...3 {
             guard let commands = queue.makeCommandBuffer() else { continue }
             renderer.draw(
-                layout, seconds: 0, hour: TimeOfDay.noon, season: Settings.season, to: target, using: commands)
+                layout, seconds: 0, hour: TimeOfDay.noon, timeOfYear: .now(in: Settings.season), to: target,
+                using: commands)
             commands.commit()
             commands.waitUntilCompleted()
             if commands.error == nil, commands.gpuEndTime - commands.gpuStartTime < slowestFrame { return }

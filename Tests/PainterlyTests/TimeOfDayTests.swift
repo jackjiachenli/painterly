@@ -15,7 +15,8 @@ import Testing
 
 @Test func daysAreLongestInSummerAndShortestInWinter() {
     func hoursOfDaylight(in season: Season) -> Double {
-        stride(from: 0, to: 24, by: 0.1).reduce(0) { $0 + ((6...18).contains(season.sunHour(at: $1)) ? 0.1 : 0) }
+        let middle = TimeOfYear(season: season)
+        return stride(from: 0, to: 24, by: 0.1).reduce(0) { $0 + ((6...18).contains(middle.sunHour(at: $1)) ? 0.1 : 0) }
     }
     #expect(abs(hoursOfDaylight(in: .summer) - 15) < 0.2)
     #expect(abs(hoursOfDaylight(in: .autumn) - 11.5) < 0.2)
@@ -23,9 +24,33 @@ import Testing
     #expect(abs(hoursOfDaylight(in: .spring) - 13) < 0.2)
 }
 
+@Test func seasonsLastThreeMonths() throws {
+    let auckland = try #require(TimeZone(identifier: "Pacific/Auckland"))
+    func progress(_ date: String) throws -> Double {
+        TimeOfYear.progress(at: try Date(date, strategy: .iso8601), in: auckland)
+    }
+    #expect(try progress("2026-09-01T00:00:00+12:00") == 0)
+    #expect(try progress("2026-10-16T12:00:00+13:00") == 0.5)
+    #expect(try progress("2026-11-30T23:59:59+13:00") > 0.99)
+    #expect(try progress("2026-12-01T00:00:00+13:00") == 0)
+    #expect(try progress("2027-01-01T00:00:00+13:00") == 1.0 / 3)
+}
+
+@Test(arguments: [(Season.summer, Season.autumn), (.autumn, .winter), (.winter, .spring), (.spring, .summer)])
+func eachSeasonEndsLikeTheNextOneStarts(season: Season, next: Season) throws {
+    for hour in [4.0, 7, 12, 19] {
+        let pictures = try [TimeOfYear(season: season, progress: 1), TimeOfYear(season: next, progress: 0)].map {
+            try Snapshot(scene: .named("Lakeside"), size: .square(points: 120), hour: hour, timeOfYear: $0)
+                .render().dataProvider!.data! as Data
+        }
+        #expect(zip(pictures[0], pictures[1]).allSatisfy { abs(Int($0) - Int($1)) <= 2 }, "\(hour)")
+    }
+}
+
 @Test(arguments: Season.allCases) func theSunNeverJumps(season: Season) {
+    let middle = TimeOfYear(season: season)
     for hour in stride(from: 0, to: 24, by: 0.01) {
-        let change = season.sunHour(at: hour + 0.01) - season.sunHour(at: hour)
+        let change = middle.sunHour(at: hour + 0.01) - middle.sunHour(at: hour)
         #expect((change + 24).truncatingRemainder(dividingBy: 24) < 0.02, "\(hour)")
     }
 }
@@ -37,8 +62,9 @@ func scenesFollowTheTimeOfDayWithoutJumping(name: String) throws {
             .render().dataProvider!.data! as Data
     }
     func clockHour(_ sunHour: Double) -> Double {
-        stride(from: 0, to: 24, by: 0.001)
-            .min { abs(Season.summer.sunHour(at: $0) - sunHour) < abs(Season.summer.sunHour(at: $1) - sunHour) }!
+        let summer = TimeOfYear(season: .summer)
+        return stride(from: 0, to: 24, by: 0.001)
+            .min { abs(summer.sunHour(at: $0) - sunHour) < abs(summer.sunHour(at: $1) - sunHour) }!
     }
     func biggestChange(_ a: Data, _ b: Data) -> Int { zip(a, b).map { abs(Int($0) - Int($1)) }.max()! }
 
