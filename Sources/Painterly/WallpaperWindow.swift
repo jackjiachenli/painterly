@@ -39,7 +39,7 @@ final class WallpaperView: NSView {
     private var displayLink: CADisplayLink?
 
     init(
-        screen: NSScreen, device: MTLDevice, scene: CompiledScene, size: ArtworkSize,
+        screen: NSScreen, device: MTLDevice, scene: CompiledScene, size: ArtworkSize, season: Season?,
         sceneTime: @escaping (CFTimeInterval) -> Double
     ) throws {
         guard let commandQueue = device.makeCommandQueue() else {
@@ -50,6 +50,7 @@ final class WallpaperView: NSView {
         self.scene = scene
         self.sceneTime = sceneTime
         self.size = size
+        self.season = season
         renderer = Renderer(device: device, scene: scene)
 
         let scale = screen.backingScaleFactor
@@ -90,6 +91,10 @@ final class WallpaperView: NSView {
         }
     }
 
+    var season: Season? {
+        didSet { drawIfStopped() }
+    }
+
     private func drawIfStopped() {
         if frameRate == nil { draw(at: CACurrentMediaTime()) }
     }
@@ -116,7 +121,7 @@ final class WallpaperView: NSView {
     func draw(at timestamp: CFTimeInterval) {
         guard let drawable = metalLayer.nextDrawable(), let commands = commandQueue.makeCommandBuffer() else { return }
         renderer.draw(
-            layout, seconds: sceneTime(timestamp), hour: TimeOfDay.hour(), timeOfYear: .now(in: Settings.season),
+            layout, seconds: sceneTime(timestamp), hour: TimeOfDay.hour(), timeOfYear: scene.timeOfYear(in: season),
             to: drawable.texture, using: commands)
         commands.present(drawable)
         commands.commit()

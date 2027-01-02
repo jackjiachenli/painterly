@@ -9,6 +9,8 @@ final class StatusMenu: NSObject {
     private let sceneMenu = NSMenu()
     private let sizeMenu = NSMenu()
     private let sizeSlider = NSSlider()
+    private let seasonItem = NSMenuItem(title: "Season", action: nil, keyEquivalent: "")
+    private let seasonMenu = NSMenu()
     private let frameRateMenu = NSMenu()
     private let loginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleOpenAtLogin), keyEquivalent: "")
 
@@ -19,6 +21,7 @@ final class StatusMenu: NSObject {
 
         sceneMenu.delegate = self
         fillSizeMenu()
+        fillSeasonMenu()
         for rate in FrameRate.allCases.reversed() {
             let item = NSMenuItem(title: "\(rate.rawValue) fps", action: #selector(chooseFrameRate), keyEquivalent: "")
             item.target = self
@@ -33,6 +36,8 @@ final class StatusMenu: NSObject {
         menu.addItem(pauseItem)
         menu.addItem(withTitle: "Scene", action: nil, keyEquivalent: "").submenu = sceneMenu
         menu.addItem(withTitle: "Size", action: nil, keyEquivalent: "").submenu = sizeMenu
+        seasonItem.submenu = seasonMenu
+        menu.addItem(seasonItem)
         let frameRateItem = menu.addItem(withTitle: "Frame Rate", action: nil, keyEquivalent: "")
         frameRateItem.submenu = frameRateMenu
         menu.addItem(.separator())
@@ -163,6 +168,33 @@ final class StatusMenu: NSObject {
         }
     }
 
+    private func fillSeasonMenu() {
+        addSeason("By Date", nil)
+        seasonMenu.addItem(.separator())
+        for season in Season.allCases {
+            addSeason(season.rawValue.capitalized, season)
+        }
+        showSeason()
+    }
+
+    private func addSeason(_ title: String, _ season: Season?) {
+        let item = seasonMenu.addItem(withTitle: title, action: #selector(chooseSeason), keyEquivalent: "")
+        item.target = self
+        item.representedObject = season
+    }
+
+    @objc private func chooseSeason(_ item: NSMenuItem) {
+        wallpaper.season = item.representedObject as? Season
+        Settings.season = wallpaper.season
+        showSeason()
+    }
+
+    private func showSeason() {
+        for item in seasonMenu.items where !item.isSeparatorItem {
+            item.state = item.representedObject as? Season == wallpaper.season ? .on : .off
+        }
+    }
+
     @objc private func chooseFrameRate(_ item: NSMenuItem) {
         guard let rate = FrameRate(rawValue: item.tag) else { return }
         wallpaper.frameRate = rate
@@ -204,6 +236,7 @@ extension StatusMenu: NSMenuDelegate {
         } else if menu === sizeMenu {
             updateSizeMenu()
         } else {
+            seasonItem.isHidden = !wallpaper.usesSeasons
             // macOS gives Quit an icon, and puts ticks in a column of their own beside it. Using an
             // image for the tick lines the two up.
             let isOn = SMAppService.mainApp.status == .enabled

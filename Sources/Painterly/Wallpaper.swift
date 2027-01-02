@@ -26,6 +26,8 @@ final class Wallpaper {
 
     var options: [CompiledScene.Option] { compiledScene.options }
 
+    var usesSeasons: Bool { compiledScene.usesSeasons }
+
     func show(_ scene: Scene, turnedOff: Set<String>) throws {
         try show(CompiledScene(scene, turnedOff: turnedOff, device: device, canvasFormat: WallpaperView.pixelFormat))
     }
@@ -62,7 +64,7 @@ final class Wallpaper {
         for _ in 1...3 {
             guard let commands = queue.makeCommandBuffer() else { continue }
             renderer.draw(
-                layout, seconds: 0, hour: TimeOfDay.noon, timeOfYear: .now(in: Settings.season), to: target,
+                layout, seconds: 0, hour: TimeOfDay.noon, timeOfYear: compiled.timeOfYear(in: season), to: target,
                 using: commands)
             commands.commit()
             commands.waitUntilCompleted()
@@ -90,6 +92,14 @@ final class Wallpaper {
         }
     }
 
+    var season: Season? {
+        didSet {
+            for window in windows {
+                window.artwork.season = season
+            }
+        }
+    }
+
     func coverScreens() throws {
         // macOS also reports changes that don't matter here, such as the Dock moving.
         let shapes = NSScreen.screens.map { ScreenShape(frame: $0.frame, scale: $0.backingScaleFactor) }
@@ -101,7 +111,7 @@ final class Wallpaper {
         }
         windows = try NSScreen.screens.map { screen in
             let artwork = try WallpaperView(
-                screen: screen, device: device, scene: compiledScene, size: size,
+                screen: screen, device: device, scene: compiledScene, size: size, season: season,
                 sceneTime: { [unowned self] in playback.seconds(at: $0) })
             return WallpaperWindow(screen: screen, artwork: artwork)
         }

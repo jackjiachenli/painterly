@@ -16,6 +16,18 @@ import Testing
     }
 }
 
+@Test func seasonIsRememberedAndFollowsTheDateAtFirst() {
+    defer { UserDefaults.standard.removeObject(forKey: "season") }
+    #expect(Settings.season == nil)
+
+    for season in Season.allCases + [nil] {
+        Settings.season = season
+        #expect(Settings.season == season)
+    }
+    UserDefaults.standard.set("monsoon", forKey: "season")
+    #expect(Settings.season == nil)
+}
+
 @Test func turnedOffOptionsAreRememberedForEachScene() throws {
     defer { UserDefaults.standard.removeObject(forKey: "turnedOff") }
     let dusk = try Scene.named("Dusk")

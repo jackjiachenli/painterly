@@ -21,6 +21,7 @@ struct CompiledScene {
     private(set) var scenePipeline: MTLRenderPipelineState
     let canvasPipeline: MTLRenderPipelineState
     let usesPond: Bool
+    let usesSeasons: Bool
     private let library: MTLLibrary
 
     init(_ scene: Scene, turnedOff: Set<String>, device: MTLDevice, canvasFormat: MTLPixelFormat) throws {
@@ -35,6 +36,7 @@ struct CompiledScene {
         // Some editors start files with this invisible character, which Metal doesn't understand.
         let source = text.trimmingPrefix("\u{FEFF}")
         usesPond = source.contains(".pond")
+        usesSeasons = source.contains(".season")
 
         do {
             library = try device.makeLibrary(source: "\(prelude)\n#line 1 \"scene\"\n\(source)", options: nil)
@@ -60,6 +62,12 @@ struct CompiledScene {
         changed.options = options.map { $0.name == option.name ? Option(name: $0.name, isOn: isOn) : $0 }
         changed.scenePipeline = try Self.scenePipeline(library, changed.options, scene.url.lastPathComponent)
         return changed
+    }
+
+    /// Scenes without seasons always follow the date, because how long the days are still depends on it.
+    func timeOfYear(in season: Season?) -> TimeOfYear {
+        guard usesSeasons, let season else { return TimeOfYear(at: .now) }
+        return TimeOfYear(season: season)
     }
 
     private static func scenePipeline(

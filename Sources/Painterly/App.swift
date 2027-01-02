@@ -19,6 +19,7 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         wallpaper.frameRate = Settings.frameRate
         wallpaper.size = Settings.size
+        wallpaper.season = Settings.season
         let menu = StatusMenu(wallpaper: wallpaper)
         statusMenu = menu
         wallpaper.followLowPowerMode()

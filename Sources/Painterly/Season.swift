@@ -20,23 +20,9 @@ enum Season: String, CaseIterable {
     }
 }
 
-struct TimeOfYear {
+struct TimeOfYear: Equatable {
     var season = Season.summer
     var progress = 0.5
-
-    static func now(in season: Season) -> TimeOfYear {
-        TimeOfYear(season: season, progress: progress())
-    }
-
-    /// Seasons last three months and change at the start of March, June, September and December, so this is the
-    /// same in both hemispheres.
-    static func progress(at date: Date = .now, in timeZone: TimeZone = .autoupdatingCurrent) -> Double {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let month = calendar.dateInterval(of: .month, for: date)!
-        let monthsBefore = calendar.component(.month, from: date) % 3
-        return (Double(monthsBefore) + date.timeIntervalSince(month.start) / month.duration) / 3
-    }
 
     /// Stretches the day and the night so that the sun always rises at 6 and sets at 18. Scenes can then
     /// follow the sun without knowing how long the days are.
@@ -55,4 +41,32 @@ struct TimeOfYear {
         let share = abs(progress - 0.5)
         return (here.rises + share * (next.rises - here.rises), here.sets + share * (next.sets - here.sets))
     }
+}
+
+extension TimeOfYear {
+    init(at date: Date, in timeZone: TimeZone = .autoupdatingCurrent) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let month = calendar.dateInterval(of: .month, for: date)!
+        let monthsSinceDecember = calendar.component(.month, from: date) % 12
+        let southernSeason = Season.allCases[monthsSinceDecember / 3]
+        season = timeZone.isSouthern ? southernSeason : southernSeason.neighbour(2)
+        progress = (Double(monthsSinceDecember % 3) + date.timeIntervalSince(month.start) / month.duration) / 3
+    }
+}
+
+extension TimeZone {
+    var isSouthern: Bool {
+        // Older names, such as Australia/Canberra, aren't in the list.
+        Self.southernNames.contains(identifier)
+            || ["Australia/", "Antarctica/", "NZ"].contains { identifier.hasPrefix($0) }
+    }
+
+    /// Each line of the list has tabs between its parts, and a latitude that starts with a minus south of the
+    /// equator: NZ -3652+17446 Pacific/Auckland
+    private static let southernNames: Set<String> = {
+        let list = (try? String(contentsOfFile: "/usr/share/zoneinfo/zone.tab", encoding: .utf8)) ?? ""
+        let lines = list.split(separator: "\n").map { $0.split(separator: "\t") }
+        return Set(lines.filter { $0.count > 2 && $0[1].hasPrefix("-") }.map { String($0[2]) })
+    }()
 }

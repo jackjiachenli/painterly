@@ -27,13 +27,40 @@ import Testing
 @Test func seasonsLastThreeMonths() throws {
     let auckland = try #require(TimeZone(identifier: "Pacific/Auckland"))
     func progress(_ date: String) throws -> Double {
-        TimeOfYear.progress(at: try Date(date, strategy: .iso8601), in: auckland)
+        TimeOfYear(at: try Date(date, strategy: .iso8601), in: auckland).progress
     }
     #expect(try progress("2026-09-01T00:00:00+12:00") == 0)
     #expect(try progress("2026-10-16T12:00:00+13:00") == 0.5)
     #expect(try progress("2026-11-30T23:59:59+13:00") > 0.99)
     #expect(try progress("2026-12-01T00:00:00+13:00") == 0)
     #expect(try progress("2027-01-01T00:00:00+13:00") == 1.0 / 3)
+}
+
+@Test(arguments: [
+    (1, Season.summer, Season.winter), (2, .summer, .winter), (3, .autumn, .spring), (5, .autumn, .spring),
+    (6, .winter, .summer), (8, .winter, .summer), (9, .spring, .autumn), (11, .spring, .autumn), (12, .summer, .winter),
+]) func seasonsAreOppositeInTheTwoHemispheres(month: Int, southern: Season, northern: Season) throws {
+    func timeOfYear(in name: String) throws -> TimeOfYear {
+        let timeZone = try #require(TimeZone(identifier: name))
+        let date = DateComponents(
+            calendar: Calendar(identifier: .gregorian), timeZone: timeZone, year: 2027, month: month, day: 15).date
+        return TimeOfYear(at: try #require(date), in: timeZone)
+    }
+    for name in ["Pacific/Auckland", "Australia/Brisbane", "Australia/Canberra", "America/Sao_Paulo"] {
+        #expect(try timeOfYear(in: name).season == southern, "\(name)")
+    }
+    for name in ["America/New_York", "Europe/London", "Asia/Calcutta", "GMT"] {
+        #expect(try timeOfYear(in: name).season == northern, "\(name)")
+    }
+}
+
+@Test func onlyScenesWithSeasonsCanStayInOne() throws {
+    let device = try Renderer.defaultDevice()
+    func timeOfYear(in name: String) throws -> TimeOfYear {
+        try CompiledScene(.named(name), turnedOff: [], device: device, canvasFormat: .bgra8Unorm).timeOfYear(in: .winter)
+    }
+    #expect(try timeOfYear(in: "Lakeside") == TimeOfYear(season: .winter, progress: 0.5))
+    #expect(try timeOfYear(in: "Koi Pond") != TimeOfYear(season: .winter, progress: 0.5))
 }
 
 @Test(arguments: [(Season.summer, Season.autumn), (.autumn, .winter), (.winter, .spring), (.spring, .summer)])
