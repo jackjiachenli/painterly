@@ -8,7 +8,7 @@ private func playing(screens: Int = 1) -> Playback {
 }
 
 @Test(arguments: [
-    \Playback.isPaused, \.isScreenAsleep, \.isScreenLocked, \.coveredScreens[0],
+    \Playback.isPaused, \.reduceMotion, \.isScreenAsleep, \.isScreenLocked, \.coveredScreens[0],
 ] as [WritableKeyPath<Playback, Bool> & Sendable])
 func eachReasonToStopFreezesTheDrawingAndTheClock(reason: WritableKeyPath<Playback, Bool> & Sendable) {
     var playback = playing()
@@ -57,6 +57,43 @@ func eachReasonToStopFreezesTheDrawingAndTheClock(reason: WritableKeyPath<Playba
     #expect(playback.frameRate(onScreen: 0) == nil)
 }
 
+@Test func reduceMotionAtLaunchKeepsAllScreensStillAndAllowsSceneEdits() {
+    var playback = Playback(startingAt: 0)
+    playback.update(at: 0) { $0.reduceMotion = true }
+    playback.update(at: 1) { $0.coveredScreens = [false, false] }
+    #expect(playback.canCheckForEdits)
+    #expect(playback.frameRate(onScreen: 0) == nil)
+    #expect(playback.frameRate(onScreen: 1) == nil)
+    #expect(playback.seconds(at: 10) == 0)
+}
+
+@Test func manualPauseAndReduceMotionCanEndInEitherOrder() {
+    var playback = playing()
+    playback.update(at: 1) { $0.isPaused = true }
+    playback.update(at: 2) { $0.reduceMotion = true }
+    playback.update(at: 3) { $0.reduceMotion = false }
+    #expect(playback.isPaused)
+    #expect(!playback.canPlay)
+
+    playback.update(at: 4) { $0.reduceMotion = true }
+    playback.update(at: 5) { $0.isPaused = false }
+    #expect(!playback.canPlay)
+    playback.update(at: 6) { $0.reduceMotion = false }
+    #expect(playback.seconds(at: 7) == 2)
+}
+
+@Test func rateChosenWhileStillAppliesAfterReduceMotionAndLowPowerModeEnd() {
+    var playback = playing()
+    playback.update(at: 1) { $0.reduceMotion = true }
+    playback.update(at: 2) { $0.frameRate = .high }
+    playback.update(at: 3) { $0.isLowPowerMode = true }
+    #expect(playback.frameRate(onScreen: 0) == nil)
+    playback.update(at: 4) { $0.reduceMotion = false }
+    #expect(playback.frameRate(onScreen: 0) == .low)
+    playback.update(at: 5) { $0.isLowPowerMode = false }
+    #expect(playback.frameRate(onScreen: 0) == .high)
+}
+
 @Test func statusTracksCoverageAcrossDisplays() {
     var playback = playing(screens: 3)
     #expect(playback.status == "Playing")
@@ -94,4 +131,18 @@ func eachReasonToStopFreezesTheDrawingAndTheClock(reason: WritableKeyPath<Playba
     var playback = playing(screens: 0)
     playback.update(at: 1) { $0.isLowPowerMode = true }
     #expect(playback.status == "Paused")
+}
+
+@Test func statusExplainsWhyResumingCanLeaveTheSceneStill() {
+    var playback = playing()
+    playback.update(at: 1) {
+        $0.isPaused = true
+        $0.reduceMotion = true
+        $0.isLowPowerMode = true
+    }
+    #expect(playback.status == "Paused manually")
+    playback.update(at: 2) { $0.isPaused = false }
+    #expect(playback.status == "Paused · Reduce Motion")
+    playback.update(at: 3) { $0.reduceMotion = false }
+    #expect(playback.status == "15 fps · Low Power")
 }

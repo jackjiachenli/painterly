@@ -8,6 +8,7 @@ enum FrameRate: Int, CaseIterable {
 
 struct Playback {
     var isPaused = false
+    var reduceMotion = false
     var isScreenAsleep = false
     var isScreenLocked = false
     var coveredScreens: [Bool] = []
@@ -19,12 +20,15 @@ struct Playback {
         clock = AnimationClock(startingAt: timestamp)
     }
 
-    var canPlay: Bool { !isPaused && !isScreenAsleep && !isScreenLocked }
+    var canCheckForEdits: Bool { !isPaused && !isScreenAsleep && !isScreenLocked }
+
+    var canPlay: Bool { canCheckForEdits && !reduceMotion }
 
     func isPlaying(onScreen index: Int) -> Bool { canPlay && !coveredScreens[index] }
 
     var status: String {
         if isPaused { return "Paused manually" }
+        if reduceMotion { return "Paused · Reduce Motion" }
         guard canPlay, !coveredScreens.isEmpty else { return "Paused" }
         let covered = coveredScreens.count(where: { $0 })
         if covered == coveredScreens.count { return "Paused · Covered" }

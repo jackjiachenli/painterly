@@ -54,6 +54,7 @@ final class Wallpaper {
     private func show(_ compiled: CompiledScene) throws {
         try rehearse(compiled)
         compiledScene = compiled
+        updateChecks()
         for window in windows {
             window.artwork.scene = compiledScene
         }
@@ -150,6 +151,13 @@ final class Wallpaper {
         checkCoverage()
     }
 
+    func followReduceMotion() {
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        guard playback.reduceMotion != reduceMotion else { return }
+        update { $0.reduceMotion = reduceMotion }
+        checkCoverage()
+    }
+
     func followLowPowerMode() {
         update { $0.isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled }
     }
@@ -169,13 +177,14 @@ final class Wallpaper {
         for (index, window) in windows.enumerated() {
             window.artwork.frameRate = playback.frameRate(onScreen: index)
         }
-        keepChecking(playback.canPlay)
+        updateChecks()
         if playback.status != previousStatus { playbackStatusChanged?(playback.status) }
     }
 
     /// Apps need Accessibility permission to be told when other apps' windows move, so this
     /// looks regularly instead of asking for it.
-    private func keepChecking(_ isChecking: Bool) {
+    private func updateChecks() {
+        let isChecking = playback.canPlay || (playback.canCheckForEdits && !scene.isBuiltIn)
         guard isChecking != (checkTimer != nil) else { return }
         checkTimer?.invalidate()
         checkTimer = nil

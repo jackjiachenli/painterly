@@ -29,8 +29,8 @@ final class App: NSObject, NSApplicationDelegate {
             let scene = try Scene.find(Settings.scene)
             try wallpaper.show(scene, turnedOff: Settings.turnedOff(in: scene))
         }
-        coverScreens()
         watchForChanges()
+        coverScreens()
         if case .failure(let error) = problem { menu.report(error) }
     }
 
@@ -40,6 +40,9 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func watchForChanges() {
         let workspace = NSWorkspace.shared.notificationCenter
+        observe(workspace, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { $0.followReduceMotion() }
+        wallpaper.followReduceMotion()
+
         observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.update { $0.isScreenAsleep = true } }
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.update { $0.isScreenAsleep = false } }
 
